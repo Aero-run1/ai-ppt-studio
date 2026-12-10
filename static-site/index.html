@@ -278,10 +278,15 @@
     border-radius: 8px; opacity: .97;
   }
   .pv-gallery { display: flex; gap: 8px; margin-top: 10px; }
-  .pv-gallery .thumb { width: 120px; height: 68px; object-fit: cover; }
+  .pv-gallery .thumb { width: auto; height: auto; max-width: 120px; max-height: 68px; object-fit: contain; }
   .slide-preview .pv-decor {
     position: absolute; right: 0; bottom: 0;
     width: 72%; height: 66%; z-index: 0; pointer-events: none;
+  }
+  .slide-preview .pv-bleed {
+    position: absolute; left: 50%; top: 50%;
+    transform: translate(-50%, -50%);
+    object-fit: contain; z-index: 0;
   }
   .slide-preview .pv-title,
   .slide-preview .pv-sub,
@@ -329,7 +334,8 @@
   .field .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
   .thumb {
-    width: 100%; max-height: 150px; object-fit: cover;
+    width: auto; height: auto; max-width: 100%; max-height: 150px;
+    object-fit: contain;
     border-radius: 10px; border: 1px solid var(--line); display: block;
   }
 

@@ -517,10 +517,10 @@
       });
       const picture = spec.images && spec.images[0];
       if (picture) {
-        slide.addImage({
-          data: picture, x: 7.45, y: 1.85, w: 5.0, h: 4.85,
-          sizing: { type: 'cover', w: 5.0, h: 4.85 }
-        });
+        const place = placeImage(spec, { x: 7.45, y: 1.85, w: 5.0, h: 4.85 });
+        const options = { data: picture, x: place.x, y: place.y, w: place.w, h: place.h };
+        if (place.cover) options.sizing = { type: 'cover', w: place.w, h: place.h };
+        slide.addImage(options);
       }
       addBullets(slide, spec.bullets, 0.98, 2.30, picture ? 6.15 : 11.05, 4.2, theme, 20);
     },
@@ -642,28 +642,32 @@
     },
 
     image: function (pptx, slide, spec, theme) {
+      let bleed = true;
       if (spec.imageData) {
-        slide.addImage({
-          data: spec.imageData, x: 0, y: 0, w: 13.333, h: 7.5,
-          sizing: { type: 'cover', w: 13.333, h: 7.5 }
-        });
-        slide.addShape(pptx.ShapeType.rect, {
-          x: 0, y: 5.15, w: 13.333, h: 2.35,
-          fill: { color: '000000', transparency: 45 },
-          line: { color: '000000', width: 0 }
-        });
+        const place = placeImage(spec, { x: 0, y: 0, w: 13.333, h: 7.5 });
+        bleed = place.cover;
+        const options = { data: spec.imageData, x: place.x, y: place.y, w: place.w, h: place.h };
+        if (place.cover) options.sizing = { type: 'cover', w: place.w, h: place.h };
+        slide.addImage(options);
+        if (place.cover) {
+          slide.addShape(pptx.ShapeType.rect, {
+            x: 0, y: 5.15, w: 13.333, h: 2.35,
+            fill: { color: '000000', transparency: 45 },
+            line: { color: '000000', width: 0 }
+          });
+        }
       }
       if (spec.title) {
         addText(slide, spec.title, {
           x: 0.95, y: 5.55, w: 11.4, h: 0.9,
           fontSize: fitSize(spec.title, [40, 34, 28], [16, 24]),
-          bold: true, color: 'FFFFFF'
+          bold: true, color: bleed ? 'FFFFFF' : theme.fg
         });
       }
       if (spec.subtitle) {
         addText(slide, spec.subtitle, {
           x: 0.95, y: 6.45, w: 11.4, h: 0.4,
-          fontSize: 14, color: 'E5E9F5'
+          fontSize: 14, color: bleed ? 'E5E9F5' : theme.muted
         });
       }
     },
@@ -772,6 +776,24 @@
       };
     }
     return THEMES[config.theme] || THEMES.midnight;
+  }
+
+  /** 图片摆放：比版位小的图按原始像素尺寸居中，绝不放大成马赛克。 */
+  function placeImage(spec, box) {
+    const sourceW = Number(spec.imageW) || 0;
+    const sourceH = Number(spec.imageH) || 0;
+    if (!sourceW || !sourceH) {
+      return { x: box.x, y: box.y, w: box.w, h: box.h, cover: true };
+    }
+    const nativeW = sourceW / 96;
+    const nativeH = sourceH / 96;
+    if (Math.max(box.w / nativeW, box.h / nativeH) <= 1) {
+      return { x: box.x, y: box.y, w: box.w, h: box.h, cover: true };
+    }
+    const scale = Math.min(1, box.w / nativeW, box.h / nativeH);
+    const w = nativeW * scale;
+    const h = nativeH * scale;
+    return { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w: w, h: h, cover: false };
   }
 
   function drawMotif(pptx, slide, motif, accent) {

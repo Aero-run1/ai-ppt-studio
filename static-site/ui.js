@@ -36,6 +36,8 @@
   let generating = false;
   const history = [];
   let pendingImage = null;
+  let pendingImageW = 0;
+  let pendingImageH = 0;
   let importedFile = null;
   let outlineRefreshTimer = null;
   let resizeTimer = null;
@@ -489,6 +491,17 @@
         toast('没有读到文字，可能是纯图片或扫描版 PPT');
         return;
       }
+      await Promise.all(slides.map(async function (slide) {
+        const source = slide.layout === 'image'
+          ? slide.imageData
+          : (slide.images && slide.images[0]);
+        if (!source) return;
+        const size = await loadImageSize(source);
+        if (size) {
+          slide.imageW = size.w;
+          slide.imageH = size.h;
+        }
+      }));
       state.outline = slides;
       state.editPolicy = { textOnly: true, noNewImages: true };
       currentSlideIndex = 0;
@@ -580,6 +593,7 @@
 
   function renderStage(palette) {
     const slide = state.outline[currentSlideIndex];
+    ensureImageSize(slide);
     paintPreview($('stage-preview'), slide, palette);
     $('stage-up').disabled = textLocked() || currentSlideIndex === 0;
     $('stage-down').disabled = textLocked() || currentSlideIndex === state.outline.length - 1;
@@ -752,6 +766,24 @@
     });
   }
 
+  // 旧草稿没有记录图片尺寸，用到了再补一次，避免小图被拉大
+  function ensureImageSize(slide) {
+    if (!slide || (slide.imageW && slide.imageH)) return;
+    const source = slide.layout === 'image'
+      ? slide.imageData
+      : (slide.images && slide.images[0]);
+    if (!source) return;
+    if (sizeProbed.has(source)) return;
+    sizeProbed.add(source);
+    loadImageSize(source).then(function (size) {
+      if (!size) return;
+      slide.imageW = size.w;
+      slide.imageH = size.h;
+      persist();
+      renderOutline();
+    });
+  }
+
   // 预览里的田径装饰：跑道线 + 跑动人影，与导出的矢量装饰保持同一意象
   function trackDecorSvg(color) {
     const ns = 'http://www.w3.org/2000/svg';
@@ -789,19 +821,34 @@
 
     const accent = slide.decor && slide.decor.accent ? slide.decor.accent : palette.accent;
 
-    if (slide.layout === 'image' && slide.imageData) {
-      container.style.backgroundImage =
-        'linear-gradient(rgba(0,0,0,.35), rgba(0,0,0,.7)), url("' + slide.imageData + '")';
-      container.style.backgroundSize = 'cover';
-      container.style.backgroundPosition = 'center';
-    }
-
     if (slide.decor && slide.decor.motif === 'track') {
       container.appendChild(trackDecorSvg(accent));
     }
 
+    let bleed = true;
+    if (slide.layout === 'image' && slide.imageData) {
+      const small = slide.imageW && slide.imageH &&
+        (slide.imageW < 1280 || slide.imageH < 720);
+      if (small) {
+        // 小图按原始像素尺寸居中，不拉大
+        const photo = document.createElement('img');
+        photo.className = 'pv-bleed';
+        photo.src = slide.imageData;
+        photo.alt = '';
+        photo.style.width = Math.min(100, slide.imageW / 12.8) + '%';
+        photo.style.height = Math.min(100, slide.imageH / 7.2) + '%';
+        container.appendChild(photo);
+        bleed = false;
+      } else {
+        container.style.backgroundImage =
+          'linear-gradient(rgba(0,0,0,.35), rgba(0,0,0,.7)), url("' + slide.imageData + '")';
+        container.style.backgroundSize = 'cover';
+        container.style.backgroundPosition = 'center';
+      }
+    }
+
     const title = el('div', 'pv-title', slide.title || '');
-    title.style.color = slide.layout === 'image' ? '#FFFFFF' : '#' + palette.fg;
+    title.style.color = slide.layout === 'image' && bleed ? '#FFFFFF' : '#' + palette.fg;
     title.style.fontSize = (slide.layout === 'title' || slide.layout === 'closing') ? '2.3em' : '1.7em';
     container.appendChild(title);
 
@@ -828,7 +875,7 @@
     items.slice(0, 5).forEach(function (item) {
       const text = String(item || '');
       const line = el('div', 'pv-line', text.length > 46 ? text.slice(0, 46) + '…' : text);
-      line.style.color = slide.layout === 'image' ? '#E9EDF7' : '#' + palette.fg;
+      line.style.color = slide.layout === 'image' && bleed ? '#E9EDF7' : '#' + palette.fg;
       body.appendChild(line);
     });
     container.appendChild(body);
@@ -838,6 +885,13 @@
       image.className = 'pv-image';
       image.src = slide.images[0];
       image.alt = '';
+      const photoW = Number(slide.imageW) || 0;
+      const photoH = Number(slide.imageH) || 0;
+      if (photoW && photoH && (photoW / 12.8 < 42 || photoH / 7.2 < 62)) {
+        image.style.width = Math.min(42, photoW / 12.8) + '%';
+        image.style.height = Math.min(62, photoH / 7.2) + '%';
+        image.style.objectFit = 'contain';
+      }
       container.appendChild(image);
     }
   }
@@ -1138,6 +1192,25 @@
     toast('已清除第 ' + (index + 1) + ' 页的美化');
   }
 
+  // 记录图片原始像素尺寸，用于避免把小图拉大成马赛克
+  const imageSizeCache = new Map();
+  const sizeProbed = new Set();
+
+  function loadImageSize(source) {
+    if (!source) return Promise.resolve(null);
+    if (imageSizeCache.has(source)) return Promise.resolve(imageSizeCache.get(source));
+    return new Promise(function (resolve) {
+      const probe = new Image();
+      probe.onload = function () {
+        const size = { w: probe.naturalWidth, h: probe.naturalHeight };
+        imageSizeCache.set(source, size);
+        resolve(size);
+      };
+      probe.onerror = function () { resolve(null); };
+      probe.src = source;
+    });
+  }
+
   function readImageFile(file) {
     if (!file) return;
     if (!/^image\//.test(file.type)) {
@@ -1146,8 +1219,16 @@
     }
     const reader = new FileReader();
     reader.onload = function () {
-      pendingImage = String(reader.result);
+      const source = String(reader.result);
+      pendingImage = source;
+      pendingImageW = 0;
+      pendingImageH = 0;
       renderImagePanel();
+      loadImageSize(source).then(function (size) {
+        if (!size || pendingImage !== source) return;
+        pendingImageW = size.w;
+        pendingImageH = size.h;
+      });
       toast('图片已就绪');
     };
     reader.readAsDataURL(file);
@@ -1163,6 +1244,10 @@
     const slide = state.outline[index];
     slide.layout = 'image';
     slide.imageData = pendingImage;
+    if (pendingImageW && pendingImageH) {
+      slide.imageW = pendingImageW;
+      slide.imageH = pendingImageH;
+    }
     if (!slide.title) slide.title = '配图页';
     persist();
     renderOutline();
