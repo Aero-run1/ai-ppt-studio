@@ -301,6 +301,34 @@
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(-4px); }
 
+  /* 浅色界面背景时切换整套配色 */
+  body.ui-light {
+    --bg: #f3f0e8;
+    --panel: #ffffff;
+    --panel-2: #f7f4ee;
+    --line: #ded6c7;
+    --fg: #1f2328;
+    --muted: #6b7280;
+    --accent: #1d4ed8;
+    --accent-2: #0f766e;
+    color: var(--fg);
+  }
+  body.ui-light .sidebar { background: rgba(255,255,255,.84); }
+  body.ui-light .composer,
+  body.ui-light .slide-card,
+  body.ui-light .result-card {
+    background: #ffffff;
+    box-shadow: 0 18px 40px rgba(31,35,40,.08);
+  }
+  body.ui-light .toast,
+  body.ui-light .engine { background: #ffffff; }
+  body.ui-light .chip,
+  body.ui-light .bg-extra input[type="text"] { background: #ffffff; }
+  body.ui-light .nav .idx { background: rgba(31,35,40,.06); }
+  body.ui-light .nav button.active { background: rgba(29,78,216,.1); color: var(--fg); }
+  body.ui-light .nav button.active .idx { background: rgba(29,78,216,.18); color: var(--accent); }
+  body.ui-light .composer textarea::placeholder { color: #a3aab8; }
+
   @media (max-width: 900px) {
     .app { grid-template-columns: 1fr; }
     .sidebar { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
@@ -363,7 +391,7 @@
       </div>
 
       <div class="bg-row">
-        <span class="bg-label">背景</span>
+        <span class="bg-label">界面背景</span>
         <div class="chips" id="bg-chips">
           <button class="chip active" data-bg="theme" type="button">跟随主题</button>
           <button class="chip" data-bg="color" type="button">纯色</button>
@@ -387,7 +415,7 @@
         <button data-topic="新能源车充电网络规划">充电网络规划</button>
       </div>
 
-      <div class="note">下一步会先出现「每张思路」，你可以修改每一页的标题和要点，再点「开始生成」。</div>
+      <div class="note">下一步会先出现「每张思路」，你可以修改每一页的标题和要点，再点「开始生成」。上方「界面背景」只改这个软件的背景，不会写进导出的 PPT。</div>
     </section>
 
     <!-- 04 每张思路 -->

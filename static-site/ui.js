@@ -52,12 +52,16 @@
       delete copy.imageData;
       return copy;
     });
-    // 图片数据太大，不写进本地存储；刷新后需要重新选择
-    payload.background = Object.assign({}, state.background, { imageData: null });
+    // 图片太大时退化为只保存模式与颜色
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch (error) {
-      // 本地存储满了也不影响本次使用
+      payload.background = Object.assign({}, state.background, { imageData: null });
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch (ignored) {
+        // 本地存储不可用也不影响本次使用
+      }
     }
   }
 
@@ -98,6 +102,46 @@
 
   // ---------- 背景 ----------
 
+  function hexLuminance(hex) {
+    const clean = String(hex || '').replace('#', '');
+    if (!/^[0-9A-Fa-f]{6}$/.test(clean)) return 0;
+    const channels = [0, 2, 4].map(function (start) {
+      const value = parseInt(clean.slice(start, start + 2), 16) / 255;
+      return value <= 0.03928 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  }
+
+  /** 只改软件界面背景，不影响导出的 PPT。 */
+  function applyUiBackground() {
+    const body = document.body;
+    const background = state.background || { type: 'theme' };
+
+    body.classList.remove('ui-light');
+    body.style.background = '';
+    body.style.backgroundImage = '';
+    body.style.backgroundColor = '';
+    body.style.backgroundSize = '';
+    body.style.backgroundPosition = '';
+    body.style.backgroundAttachment = '';
+
+    if (background.type === 'image' && background.imageData) {
+      body.style.backgroundColor = '#070a12';
+      body.style.backgroundImage =
+        'linear-gradient(rgba(7,10,18,.72), rgba(7,10,18,.88)), url("' + background.imageData + '")';
+      body.style.backgroundSize = 'cover';
+      body.style.backgroundPosition = 'center';
+      body.style.backgroundAttachment = 'fixed';
+      return;
+    }
+
+    if (background.type === 'color') {
+      const color = '#' + String(background.color || '0B1020').replace('#', '');
+      body.style.background = color;
+      if (hexLuminance(color) > 0.55) body.classList.add('ui-light');
+    }
+  }
+
   function syncBackground() {
     const background = state.background;
     document.querySelectorAll('#bg-chips .chip').forEach(function (chip) {
@@ -113,6 +157,7 @@
       ? (background.imageName || '已选择图片')
       : '未选择图片';
     $('bg-image-clear').hidden = !background.imageData;
+    applyUiBackground();
   }
 
   // ---------- 开始 ----------
@@ -386,8 +431,7 @@
       style: state.style,
       pages: state.pages,
       showPageNumbers: state.showPageNumbers,
-      outline: state.outline,
-      background: state.background
+      outline: state.outline
     };
     try {
       const result = await window.AIPptGenerator.generate(window.PptxGenJS, config);
