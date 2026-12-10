@@ -398,25 +398,35 @@
 
   function addText(slide, text, options) {
     slide.addText(text, Object.assign({
-      fontFace: FONT, margin: 0, valign: 'top', color: '000000'
+      fontFace: FONT, margin: 0, valign: 'top', color: '000000', fit: 'shrink'
     }, options));
   }
 
   function addBullets(slide, items, x, y, w, h, theme, fontSize) {
     const list = items && items.length ? items : ['（本页暂无内容）'];
+    const totalChars = list.join('').length;
+    // 长内容按体量主动降字号，再交给 normAutofit 兜底
+    const size = totalChars > 300 ? Math.min(fontSize, 13)
+      : totalChars > 220 ? Math.min(fontSize, 15)
+        : totalChars > 150 ? Math.min(fontSize, 17) : fontSize;
+    const spacing = totalChars > 220 ? 6 : 10;
+
     const runs = list.map(function (item) {
       return {
         text: '▸  ' + item,
         options: {
           breakLine: true,
-          paraSpaceAfter: 12,
-          fontSize: fontSize,
+          paraSpaceAfter: spacing,
+          fontSize: size,
           color: theme.fg,
-          lineSpacingMultiple: 1.4
+          lineSpacingMultiple: 1.3
         }
       };
     });
-    slide.addText(runs, { x: x, y: y, w: w, h: h, fontFace: FONT, margin: 0, valign: 'top' });
+    slide.addText(runs, {
+      x: x, y: y, w: w, h: h,
+      fontFace: FONT, margin: 0, valign: 'top', fit: 'shrink'
+    });
   }
 
   function fitSize(text, sizes, limits) {

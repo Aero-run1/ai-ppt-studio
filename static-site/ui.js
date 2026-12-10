@@ -37,6 +37,14 @@
   const history = [];
   let pendingImage = null;
   let importedFile = null;
+  let outlineRefreshTimer = null;
+
+  function refreshOutlineSoon() {
+    clearTimeout(outlineRefreshTimer);
+    outlineRefreshTimer = setTimeout(function () {
+      if (state.outline.length) renderOutline();
+    }, 250);
+  }
 
   const $ = function (id) { return document.getElementById(id); };
 
@@ -420,14 +428,77 @@
       $('add-slide').disabled = false;
     }
 
+    const palette = currentPalette();
     state.outline.forEach(function (slide, index) {
-      list.appendChild(buildSlideCard(slide, index));
+      list.appendChild(buildSlideCard(slide, index, palette));
     });
     fillImageTargets();
   }
 
-  function buildSlideCard(slide, index) {
+  function paintPreview(container, slide, palette) {
+    container.replaceChildren();
+    container.style.background = '#' + palette.bg;
+    container.style.color = '#' + palette.fg;
+    container.style.backgroundImage = '';
+    container.style.backgroundSize = '';
+    container.style.backgroundPosition = '';
+
+    const accent = slide.decor && slide.decor.accent ? slide.decor.accent : palette.accent;
+
+    if (slide.layout === 'image' && slide.imageData) {
+      container.style.backgroundImage =
+        'linear-gradient(rgba(0,0,0,.35), rgba(0,0,0,.7)), url("' + slide.imageData + '")';
+      container.style.backgroundSize = 'cover';
+      container.style.backgroundPosition = 'center';
+    }
+
+    const title = el('div', 'pv-title', slide.title || '');
+    title.style.color = slide.layout === 'image' ? '#FFFFFF' : '#' + palette.fg;
+    title.style.fontSize = (slide.layout === 'title' || slide.layout === 'closing') ? '15px' : '11px';
+    container.appendChild(title);
+
+    if (['title', 'section', 'closing'].indexOf(slide.layout) !== -1 && slide.subtitle) {
+      const sub = el('div', 'pv-sub', slide.subtitle);
+      sub.style.color = '#' + palette.muted;
+      container.appendChild(sub);
+    }
+
+    const body = el('div', 'pv-body');
+    let items = [];
+    if (slide.layout === 'two_column') {
+      items = (slide.left || []).concat(slide.right || []);
+    } else if (slide.layout === 'table') {
+      items = (slide.rows || []).slice(0, 3).map(function (row) { return row.join(' · '); });
+    } else if (slide.layout === 'kpi') {
+      items = (slide.stats || []).slice(0, 3).map(function (item) { return item[0] + '  ' + item[1]; });
+    } else if (slide.layout === 'quote') {
+      items = [slide.quote || ''];
+    } else {
+      items = slide.bullets || [];
+    }
+
+    items.slice(0, 5).forEach(function (item) {
+      const text = String(item || '');
+      const line = el('div', 'pv-line', text.length > 46 ? text.slice(0, 46) + '…' : text);
+      line.style.color = slide.layout === 'image' ? '#E9EDF7' : '#' + palette.fg;
+      body.appendChild(line);
+    });
+    container.appendChild(body);
+
+    if (slide.decor && slide.decor.tip) {
+      const tip = el('div', 'pv-tip', '小贴士：' + slide.decor.tip);
+      tip.style.color = '#' + accent;
+      container.appendChild(tip);
+    }
+  }
+
+  function buildSlideCard(slide, index, palette) {
     const card = el('article', 'slide-card');
+    const preview = el('div', 'slide-preview');
+    paintPreview(preview, slide, palette);
+    card.appendChild(preview);
+
+    const content = el('div', 'slide-card-body');
     const head = el('div', 'slide-card-head');
     head.appendChild(el('span', 'page-no', String(index + 1).padStart(2, '0')));
     head.appendChild(el('span', 'layout-tag', layoutNames[slide.layout] || slide.layout));
@@ -456,35 +527,35 @@
         button.title = '已开启「只改文字」';
       });
     }
-    card.appendChild(head);
+    content.appendChild(head);
 
-    card.appendChild(textField('标题', slide.title || '', function (value) {
+    content.appendChild(textField('标题', slide.title || '', function (value) {
       slide.title = value;
       persist();
     }));
 
     if (slide.layout === 'bullets') {
-      card.appendChild(areaField('要点（每行一条）', (slide.bullets || []).join('\n'), function (value) {
+      content.appendChild(areaField('要点（每行一条）', (slide.bullets || []).join('\n'), function (value) {
         slide.bullets = value.split('\n').map(function (line) { return line.trim(); }).filter(Boolean);
         persist();
       }));
     } else if (slide.layout === 'two_column') {
-      card.appendChild(textField('左栏标题', slide.leftTitle || '', function (value) { slide.leftTitle = value; persist(); }));
-      card.appendChild(areaField('左栏要点', (slide.left || []).join('\n'), function (value) {
+      content.appendChild(textField('左栏标题', slide.leftTitle || '', function (value) { slide.leftTitle = value; persist(); }));
+      content.appendChild(areaField('左栏要点', (slide.left || []).join('\n'), function (value) {
         slide.left = value.split('\n').map(function (line) { return line.trim(); }).filter(Boolean);
         persist();
       }));
-      card.appendChild(textField('右栏标题', slide.rightTitle || '', function (value) { slide.rightTitle = value; persist(); }));
-      card.appendChild(areaField('右栏要点', (slide.right || []).join('\n'), function (value) {
+      content.appendChild(textField('右栏标题', slide.rightTitle || '', function (value) { slide.rightTitle = value; persist(); }));
+      content.appendChild(areaField('右栏要点', (slide.right || []).join('\n'), function (value) {
         slide.right = value.split('\n').map(function (line) { return line.trim(); }).filter(Boolean);
         persist();
       }));
     } else if (slide.layout === 'table') {
-      card.appendChild(textField('表头（用 | 分隔）', (slide.headers || []).join(' | '), function (value) {
+      content.appendChild(textField('表头（用 | 分隔）', (slide.headers || []).join(' | '), function (value) {
         slide.headers = value.split('|').map(function (part) { return part.trim(); }).filter(Boolean);
         persist();
       }));
-      card.appendChild(areaField('表格行（每行用 | 分隔）', (slide.rows || []).map(function (row) {
+      content.appendChild(areaField('表格行（每行用 | 分隔）', (slide.rows || []).map(function (row) {
         return row.join(' | ');
       }).join('\n'), function (value) {
         slide.rows = value.split('\n').map(function (line) {
@@ -493,7 +564,7 @@
         persist();
       }));
     } else if (slide.layout === 'kpi') {
-      card.appendChild(areaField('数字（每行：数值 | 说明）', (slide.stats || []).map(function (item) {
+      content.appendChild(areaField('数字（每行：数值 | 说明）', (slide.stats || []).map(function (item) {
         return item.join(' | ');
       }).join('\n'), function (value) {
         slide.stats = value.split('\n').map(function (line) {
@@ -502,29 +573,31 @@
         }).filter(Boolean);
         persist();
       }));
-      card.appendChild(textField('补充说明', slide.subtitle || '', function (value) { slide.subtitle = value; persist(); }));
+      content.appendChild(textField('补充说明', slide.subtitle || '', function (value) { slide.subtitle = value; persist(); }));
     } else if (slide.layout === 'quote') {
-      card.appendChild(areaField('引用内容', slide.quote || '', function (value) { slide.quote = value; persist(); }));
-      card.appendChild(textField('出处', slide.quoteBy || '', function (value) { slide.quoteBy = value; persist(); }));
+      content.appendChild(areaField('引用内容', slide.quote || '', function (value) { slide.quote = value; persist(); }));
+      content.appendChild(textField('出处', slide.quoteBy || '', function (value) { slide.quoteBy = value; persist(); }));
     } else if (slide.layout === 'image') {
       if (slide.imageData) {
         const img = el('img', 'thumb');
         img.src = slide.imageData;
         img.alt = '页面配图';
-        card.appendChild(img);
+        content.appendChild(img);
       } else {
-        card.appendChild(el('div', 'note', '这一页的图片只在本次会话有效，刷新后需要重新插入。'));
+        content.appendChild(el('div', 'note', '这一页的图片只在本次会话有效，刷新后需要重新插入。'));
       }
       const replace = el('button', 'btn', '换一张图');
       replace.addEventListener('click', function () {
         state.imageTarget = index;
         showView('image');
       });
-      card.appendChild(replace);
+      content.appendChild(replace);
     } else {
-      card.appendChild(textField('副标题', slide.subtitle || '', function (value) { slide.subtitle = value; persist(); }));
+      content.appendChild(textField('副标题', slide.subtitle || '', function (value) { slide.subtitle = value; persist(); }));
     }
 
+    card.appendChild(content);
+    card.addEventListener('input', function () { paintPreview(preview, slide, palette); });
     return card;
   }
 
@@ -934,6 +1007,7 @@
       chip.addEventListener('click', function () {
         state.paletteMode = chip.dataset.palette;
         syncPalette();
+        refreshOutlineSoon();
         persist();
       });
     });
@@ -941,12 +1015,14 @@
     $('palette-bg').addEventListener('input', function (event) {
       state.customBg = event.target.value.replace('#', '').toUpperCase();
       syncPalette();
+      refreshOutlineSoon();
       persist();
     });
 
     $('palette-accent').addEventListener('input', function (event) {
       state.customAccent = event.target.value.replace('#', '').toUpperCase();
       syncPalette();
+      refreshOutlineSoon();
       persist();
     });
 
