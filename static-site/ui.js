@@ -476,7 +476,7 @@
     generate();
   }
 
-  // ---------- AI完成 ----------
+  // ---------- AI生成 ----------
 
   function renderDone() {
     const last = $('last-result');
