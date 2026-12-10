@@ -29,6 +29,7 @@
   }
   let lastConfig = null;
   let lastResult = null;
+  let generating = false;
   const history = [];
   let pendingImage = null;
 
@@ -424,6 +425,8 @@
       showView('welcome');
       return;
     }
+    if (generating) return;
+
     const config = {
       topic: state.topic || $('topic').value.trim() || state.projectName,
       audience: state.audience,
@@ -433,6 +436,14 @@
       showPageNumbers: state.showPageNumbers,
       outline: state.outline
     };
+
+    generating = true;
+    renderDone();
+    showView('done');
+    await new Promise(function (resolve) {
+      requestAnimationFrame(function () { requestAnimationFrame(resolve); });
+    });
+
     try {
       const result = await window.AIPptGenerator.generate(window.PptxGenJS, config);
       const filename = filenameFor(state.projectName);
@@ -446,12 +457,13 @@
         at: Date.now()
       };
       history.unshift(lastResult);
-      renderDone();
-      showView('done');
       toast('生成完成，可以下载');
     } catch (error) {
       console.error(error);
       toast('生成失败：' + (error && error.message ? error.message : '未知错误'));
+    } finally {
+      generating = false;
+      renderDone();
     }
   }
 
@@ -471,6 +483,15 @@
     const list = $('history');
     last.replaceChildren();
     list.replaceChildren();
+
+    if (generating) {
+      const card = el('div', 'result-card');
+      card.appendChild(el('h3', 'result-title', '正在生成…'));
+      card.appendChild(el('p', 'loading-note', '正在按大纲排版并写入 PPTX，请稍候。'));
+      card.appendChild(el('div', 'loading-bar'));
+      last.appendChild(card);
+      return;
+    }
 
     if (!lastResult) {
       last.appendChild(el('div', 'empty', '还没有生成结果。完成大纲后点「开始生成」。'));

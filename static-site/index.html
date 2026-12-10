@@ -301,6 +301,18 @@
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(-4px); }
 
+  .loading-note { color: var(--muted); font-size: 13px; margin: 6px 0 16px; }
+  .loading-bar {
+    height: 4px; border-radius: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    background-size: 200% 100%;
+    animation: loading-slide 1.1s linear infinite;
+  }
+  @keyframes loading-slide {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+
   /* 浅色界面背景时切换整套配色 */
   body.ui-light {
     --bg: #f3f0e8;
@@ -358,7 +370,7 @@
       <button data-view="image"><span class="idx">03</span>AI配图</button>
       <button data-view="outline"><span class="idx">04</span>每张思路</button>
       <button id="nav-generate"><span class="idx">05</span>开始生成</button>
-      <button data-view="done"><span class="idx">06</span>AI完成</button>
+      <button data-view="done"><span class="idx">06</span>AI生成</button>
       <button id="nav-regenerate"><span class="idx">07</span>重新生成</button>
       <div class="spacer"></div>
       <button data-view="settings"><span class="idx">08</span>设置</button>
@@ -440,8 +452,8 @@
     <section id="view-done" class="view" hidden>
       <div class="section-head">
         <div>
-          <h2>AI完成</h2>
-          <div class="meta">本次会话生成的稿子，刷新页面后记录清空。</div>
+          <h2>AI生成</h2>
+          <div class="meta">点「开始生成」后，这里显示生成进度与结果。</div>
         </div>
       </div>
       <div id="last-result"></div>
