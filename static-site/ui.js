@@ -56,9 +56,12 @@
 
   const DB_NAME = 'ai-ppt-studio';
   const DB_STORE = 'drafts';
+  const LIBRARY_STORE = 'library';
+  const CLEANUP_DAYS = 7;
   let dbPromise = null;
   let saveTimer = null;
   let restoredAt = null;
+  let pendingCleanupIds = [];
 
   function readLegacyStore() {
     try {
@@ -75,7 +78,7 @@
     dbPromise = new Promise(function (resolve) {
       let request;
       try {
-        request = indexedDB.open(DB_NAME, 1);
+        request = indexedDB.open(DB_NAME, 2);
       } catch (error) {
         resolve(null);
         return;
@@ -83,6 +86,9 @@
       request.onupgradeneeded = function () {
         const db = request.result;
         if (!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE);
+        if (!db.objectStoreNames.contains(LIBRARY_STORE)) {
+          db.createObjectStore(LIBRARY_STORE, { keyPath: 'id' });
+        }
       };
       request.onsuccess = function () { resolve(request.result); };
       request.onerror = function () { resolve(null); };
@@ -122,6 +128,114 @@
         }
       });
     });
+  }
+
+  // ---------- 生成文件库与定期清理 ----------
+
+  function libraryPut(record) {
+    return openDb().then(function (db) {
+      if (!db) return false;
+      return new Promise(function (resolve) {
+        try {
+          const tx = db.transaction(LIBRARY_STORE, 'readwrite');
+          tx.objectStore(LIBRARY_STORE).put(record);
+          tx.oncomplete = function () { resolve(true); };
+          tx.onerror = function () { resolve(false); };
+        } catch (error) {
+          resolve(false);
+        }
+      });
+    });
+  }
+
+  function libraryAll() {
+    return openDb().then(function (db) {
+      if (!db) return [];
+      return new Promise(function (resolve) {
+        try {
+          const tx = db.transaction(LIBRARY_STORE, 'readonly');
+          const request = tx.objectStore(LIBRARY_STORE).getAll();
+          request.onsuccess = function () { resolve(request.result || []); };
+          request.onerror = function () { resolve([]); };
+        } catch (error) {
+          resolve([]);
+        }
+      });
+    });
+  }
+
+  function libraryDelete(ids) {
+    return openDb().then(function (db) {
+      if (!db) return false;
+      return new Promise(function (resolve) {
+        try {
+          const tx = db.transaction(LIBRARY_STORE, 'readwrite');
+          const store = tx.objectStore(LIBRARY_STORE);
+          ids.forEach(function (id) { store.delete(id); });
+          tx.oncomplete = function () { resolve(true); };
+          tx.onerror = function () { resolve(false); };
+        } catch (error) {
+          resolve(false);
+        }
+      });
+    });
+  }
+
+  function expiredRecords(records) {
+    const cutoff = Date.now() - CLEANUP_DAYS * 86400000;
+    return records.filter(function (record) {
+      return (record.createdAt || 0) < cutoff;
+    });
+  }
+
+  async function checkCleanup(force) {
+    const records = await libraryAll();
+    const expired = expiredRecords(records);
+    if (!expired.length) {
+      if (force) toast('没有超过 ' + CLEANUP_DAYS + ' 天的文件');
+      return;
+    }
+    const bytes = expired.reduce(function (sum, record) {
+      return sum + (record.blob ? record.blob.size : 0);
+    }, 0);
+    $('cleanup-text').textContent =
+      '发现 ' + expired.length + ' 份超过 ' + CLEANUP_DAYS + ' 天生成的 PPT（共 ' +
+      (bytes / 1048576).toFixed(1) + ' MB）。清理后不可恢复，是否清理？';
+    pendingCleanupIds = expired.map(function (record) { return record.id; });
+    $('cleanup-modal').hidden = false;
+  }
+
+  async function confirmCleanup() {
+    await libraryDelete(pendingCleanupIds);
+    const cutoff = Date.now() - CLEANUP_DAYS * 86400000;
+
+    for (let index = history.length - 1; index >= 0; index -= 1) {
+      if ((history[index].at || 0) < cutoff) history.splice(index, 1);
+    }
+    if (lastResult && lastResult.at < cutoff) {
+      lastResult = null;
+      persist();
+      renderDone();
+    }
+
+    pendingCleanupIds = [];
+    $('cleanup-modal').hidden = true;
+    sessionStorage.setItem('cleanup-asked', '1');
+    refreshStorageInfo();
+    toast('已清理过期文件');
+  }
+
+  function dismissCleanup() {
+    pendingCleanupIds = [];
+    $('cleanup-modal').hidden = true;
+    sessionStorage.setItem('cleanup-asked', '1');
+  }
+
+  async function refreshStorageInfo() {
+    const records = await libraryAll();
+    const expired = expiredRecords(records);
+    $('storage-info').textContent =
+      '本地已保存 ' + records.length + ' 份生成文件，其中 ' + expired.length + ' 份超过 ' + CLEANUP_DAYS + ' 天。';
   }
 
   function captureDraft() {
@@ -1187,6 +1301,15 @@
         paletteLabel: currentPalette().label || '自动配色'
       };
       history.unshift(lastResult);
+      libraryPut({
+        id: 'deck-' + lastResult.at,
+        title: lastResult.title,
+        pages: lastResult.pages,
+        filename: lastResult.filename,
+        paletteLabel: lastResult.paletteLabel,
+        createdAt: lastResult.at,
+        blob: result.blob
+      });
       saveNow(false);
       toast('生成完成，可以下载');
     } catch (error) {
@@ -1285,6 +1408,7 @@
     $('set-style').value = state.style;
     $('set-pages').value = state.pages;
     $('set-pagenum').checked = state.showPageNumbers;
+    refreshStorageInfo();
   }
 
   function saveSettings() {
@@ -1410,6 +1534,13 @@
     });
     $('canvas-modal').addEventListener('click', function (event) {
       if (event.target === $('canvas-modal')) closeCanvas();
+    });
+
+    $('check-cleanup').addEventListener('click', function () { checkCleanup(true); });
+    $('cleanup-confirm').addEventListener('click', confirmCleanup);
+    $('cleanup-later').addEventListener('click', dismissCleanup);
+    $('cleanup-modal').addEventListener('click', function (event) {
+      if (event.target === $('cleanup-modal')) dismissCleanup();
     });
 
     document.querySelectorAll('#palette-chips .chip').forEach(function (chip) {
@@ -1572,6 +1703,10 @@
       setDraftStatus('未保存');
     }
     if (lastResult) renderDone();
+
+    setTimeout(function () {
+      if (!sessionStorage.getItem('cleanup-asked')) checkCleanup(false);
+    }, 1200);
   }
 
   init();

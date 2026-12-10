@@ -752,6 +752,15 @@
         <label><input type="checkbox" id="set-pagenum" checked style="width:auto;margin-right:8px">显示页码徽章</label>
       </div>
 
+      <div class="field">
+        <label>本地数据</label>
+        <div class="note" id="storage-info">正在统计…</div>
+        <div class="chips">
+          <button class="btn" id="check-cleanup" type="button">检查并清理过期文件</button>
+        </div>
+        <div class="meta">自动清理规则：生成超过 7 天的 PPT，清理前会先询问你。</div>
+      </div>
+
       <div class="chips">
         <button class="btn primary" id="save-settings">保存设置</button>
         <button class="btn ghost" id="reset-settings">恢复默认</button>
@@ -779,6 +788,20 @@
     <div class="canvas-stage" id="canvas-stage"></div>
     <div class="note">拖动左上圆点移动元素，拖右下角缩放；文字直接点进去改；保存后这一页按画布位置生成。</div>
     <input type="file" id="canvas-image-file" accept="image/*" hidden>
+  </div>
+</div>
+
+<div class="modal" id="cleanup-modal" hidden>
+  <div class="modal-body" style="max-width:540px">
+    <div class="modal-head">
+      <strong>清理过期文件</strong>
+    </div>
+    <p class="lede" id="cleanup-text"></p>
+    <div class="chips">
+      <button class="btn primary" id="cleanup-confirm" type="button">清理</button>
+      <button class="btn ghost" id="cleanup-later" type="button">暂不清理</button>
+    </div>
+    <div class="note">只删除超过 7 天的生成文件，不影响当前草稿的大纲与文字。</div>
   </div>
 </div>
 
