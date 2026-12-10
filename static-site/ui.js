@@ -338,6 +338,7 @@
     document.querySelectorAll('.view').forEach(function (view) {
       view.hidden = view.id !== ('view-' + name);
     });
+    document.body.classList.toggle('outline-mode', name === 'outline');
     document.querySelectorAll('.nav button[data-view]').forEach(function (button) {
       button.classList.toggle('active', button.dataset.view === name);
     });
