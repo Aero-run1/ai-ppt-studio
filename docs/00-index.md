@@ -62,6 +62,22 @@ python -m ai_ppt.cli --topic "AI 自动化制作 PPT" --out output/demo.pptx --s
 | [reveal-js.md](reverse-engineering/reveal-js.md) | DOM 即唯一状态源，控制器按统一协议投影状态；插件生命周期明确 | MIT |
 | [marp.md](reverse-engineering/marp.md) | 指令单点解析、双通道应用；导出按能力分层，图片版只做兜底 | MIT |
 
+## 设计规则（外部技能借鉴）
+
+| 规则 | 来源 | 落点 |
+|------|------|------|
+| 先定页型：封面 / 目录 / 章节 / 内容 / 表格 / 收尾，内容页再分叙述、对比、数据、引用 | pptx-plugin 系列（部分为专有许可，仅提炼原则） | `team/skills/ppt-architect`、`offline.py` |
+| 不连续三页同版式；项目符号两页后插入对比页 | 同上 | `_COLUMN_FILLERS`、`generator.js`、`test_design_rules` |
+| 关键数字用大数字页，不写成项目符号 | 同上 | `Layout.KPI`、`_layout_kpi`、`static-site/generator.js` |
+| 标题下不加装饰横线，用留白与字号对比建立层级 | 同上 | 两套渲染器 |
+| 正文、图注不加粗，粗体只给标题 | 同上 | 两套渲染器 |
+| 右下角圆形页码徽章，只显示当前页，封面不显示 | 同上 | `_page_badge` |
+| 长标题自动降字号，避免压住正文 | 同上 | `_fit_size` |
+| QA 以找 bug 为目标，扫描占位文案，至少完成一轮修复验证 | 同上 + ppt-master（MIT） | `team/skills/ppt-qa`、`test_design_rules` |
+| 路由式流程、单一权威文档、阻塞门禁 | ppt-master（MIT） | `team/README.md` 的两种协作模式 |
+
+> 标注专有许可的技能包只借鉴设计原则，不复制其文字、模板或代码。
+
 ## 质量门禁
 
 ```powershell

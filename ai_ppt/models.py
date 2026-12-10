@@ -22,6 +22,7 @@ class Layout(str, Enum):
     TWO_COLUMN = "two_column"
     QUOTE = "quote"
     TABLE = "table"
+    KPI = "kpi"
     CLOSING = "closing"
 
 
@@ -52,6 +53,7 @@ class SlideSpec:
     quote_by: str = ""
     table_headers: list[str] = field(default_factory=list)
     table_rows: list[list[str]] = field(default_factory=list)
+    stats: list[tuple[str, str]] = field(default_factory=list)
     notes: str = ""
 
     @classmethod
@@ -67,6 +69,16 @@ class SlideSpec:
             if isinstance(row, (list, tuple)):
                 rows.append([str(cell) for cell in row])
 
+        stats: list[tuple[str, str]] = []
+        for item in raw.get("stats") or []:
+            if isinstance(item, dict):
+                value = str(item.get("value", "")).strip()
+                label = str(item.get("label", "")).strip()
+                if value or label:
+                    stats.append((value, label))
+            elif isinstance(item, (list, tuple)) and len(item) == 2:
+                stats.append((str(item[0]).strip(), str(item[1]).strip()))
+
         return cls(
             layout=layout,
             title=str(raw.get("title", "")).strip(),
@@ -80,6 +92,7 @@ class SlideSpec:
             quote_by=str(raw.get("quote_by", "")).strip(),
             table_headers=_as_list(raw.get("table_headers")),
             table_rows=rows,
+            stats=stats,
             notes=str(raw.get("notes", "")).strip(),
         )
 
@@ -97,6 +110,7 @@ class SlideSpec:
             "quote_by": self.quote_by,
             "table_headers": self.table_headers,
             "table_rows": self.table_rows,
+            "stats": [{"value": value, "label": label} for value, label in self.stats],
             "notes": self.notes,
         }
 

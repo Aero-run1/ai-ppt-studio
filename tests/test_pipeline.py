@@ -5,6 +5,8 @@ from pathlib import Path
 
 from pptx import Presentation
 
+from ai_ppt.models import Layout
+from ai_ppt.outline import build_deck
 from ai_ppt.pipeline import run
 
 
@@ -32,7 +34,7 @@ class PipelineTest(unittest.TestCase):
             run("   ", out_path="output/should_not_exist.pptx", provider="offline")
 
     def test_no_duplicate_slides_and_single_title(self):
-        page_number = re.compile(r"^\d+\s*/\s*\d+$")
+        page_number = re.compile(r"^\d{1,2}(\s*/\s*\d+)?$")
         for count in (8, 10, 12):
             with tempfile.TemporaryDirectory() as tmp:
                 out = Path(tmp) / "deck.pptx"
@@ -63,7 +65,7 @@ class PipelineTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "deck.pptx"
             topic = "面向企业客户的 AI 演示文稿自动化方案"
-            run(topic, out_path=out, slide_count=8, provider="offline")
+            run(topic, out_path=out, slide_count=10, provider="offline")
             presentation = Presentation(str(out))
             slides = list(presentation.slides)
 
@@ -93,6 +95,28 @@ class PipelineTest(unittest.TestCase):
                         headers = [cell.text for cell in shape.table.rows[0].cells]
             self.assertIn("时间", headers)
             self.assertIn("负责人", headers)
+
+    def test_design_rules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "deck.pptx"
+            run("设计规则验证：面向管理层的自动化方案", out_path=out, slide_count=12, provider="offline")
+            presentation = Presentation(str(out))
+            placeholder = re.compile(r"(?i)(xxxx|lorem|ipsum|TODO|占位|示例文本)")
+            for index, slide in enumerate(presentation.slides, start=1):
+                for shape in slide.shapes:
+                    if shape.has_text_frame:
+                        text = shape.text_frame.text
+                        self.assertIsNone(
+                            placeholder.search(text),
+                            f"第 {index} 页出现占位文案: {text!r}",
+                        )
+
+        deck, _ = build_deck("版式节奏验证", slide_count=12, provider_kind="offline")
+        layouts = [slide.layout for slide in deck.slides]
+        self.assertIn(Layout.KPI, layouts)
+        for start in range(len(layouts) - 2):
+            triple = layouts[start:start + 3]
+            self.assertGreater(len(set(triple)), 1, f"连续三页同版式: {triple}")
 
 
 if __name__ == "__main__":

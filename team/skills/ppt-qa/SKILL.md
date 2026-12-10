@@ -20,6 +20,37 @@ python -c "from pptx import Presentation; p=Presentation('output/demo.pptx'); pr
 - 页数与 pipeline 返回值一致；
 - 文件大小大于 5 KB（空文件或渲染失败会明显偏小）。
 
+## 以找 bug 为目标
+
+- 第一版几乎不可能没问题；如果第一遍没发现问题，说明看得不够细。
+- 至少完成一轮「发现问题 → 修复 → 重新检查」才允许说通过。
+- 检查顺序：占位文案 → 结构（目录 / 页型 / 重复） → 排版（溢出 / 对比 / 字号） → 内容逻辑。
+
+## 占位文案扫描
+
+```powershell
+python -c "
+import re
+from pptx import Presentation
+pattern = re.compile(r'(?i)(xxxx|lorem|ipsum|TODO|占位|示例文本)')
+p = Presentation('output/demo.pptx')
+for i, s in enumerate(p.slides, 1):
+    for sh in s.shapes:
+        if sh.has_text_frame and pattern.search(sh.text_frame.text):
+            print('第', i, '页:', sh.text_frame.text.strip())
+"
+```
+
+有输出就不允许放行。
+
+## 版式与排版检查
+
+- 不允许连续三页同一版式；
+- 正文、说明、图注不得加粗；
+- 标题不得压到正文，长标题应自动降字号；
+- 页码徽章只显示当前页，封面不显示；
+- 标题下方不应出现装饰横线。
+
 ## 人工检查清单
 
 1. 文字溢出：标题是否超过两行、正文是否压到页脚、表格单元格是否换行过多。

@@ -73,6 +73,34 @@ _TEMPLATES: dict[str, list[str]] = {
 
 _TITLE_ORDER = list(_TEMPLATES.keys())
 
+# 项目符号页连续出现时插入的对比页，保证版式节奏
+_COLUMN_FILLERS: list[dict] = [
+    {
+        "title": "短期与长期",
+        "left_title": "短期",
+        "left": ["先跑通生成闭环", "用离线模式验证结构", "收集真实反馈"],
+        "right_title": "长期",
+        "right": ["沉淀品牌模板", "接入在线模型", "形成可复用资产"],
+        "notes": "先讲短期怎么落地，再讲长期价值。",
+    },
+    {
+        "title": "收益与成本",
+        "left_title": "收益",
+        "left": ["成稿时间下降", "风格统一", "模板可复用"],
+        "right_title": "成本",
+        "right": ["模板建设的一次投入", "内容审核的人力", "模型调用费用"],
+        "notes": "主动讲成本，比只讲收益更可信。",
+    },
+    {
+        "title": "做与不做",
+        "left_title": "继续人工",
+        "left": ["每份稿子从头排版", "风格随人波动", "经验难以沉淀"],
+        "right_title": "采用方案",
+        "right": ["结构化输入直接出稿", "主题与版式统一", "模板持续复用"],
+        "notes": "用对比收束，把选择摆到听众面前。",
+    },
+]
+
 
 class OfflineProvider:
     name = "offline"
@@ -104,7 +132,23 @@ class OfflineProvider:
                 )
             )
 
-        # 3) 表格：里程碑
+        # 3) 关键数字：大数字 + 说明，避免连续项目符号
+        if len(sections) < content_count:
+            sections.append(
+                SlideSpec(
+                    layout=Layout.KPI,
+                    title="关键指标",
+                    subtitle="以下为目标值，汇报前替换为真实数据",
+                    stats=[
+                        ("3×", "目标：成稿提速"),
+                        ("−60%", "目标：人工返工下降"),
+                        ("10", "可复用版式"),
+                    ],
+                    notes="先念数字，再解释口径，避免听众自己猜。",
+                )
+            )
+
+        # 4) 表格：里程碑
         if len(sections) < content_count:
             sections.append(
                 SlideSpec(
@@ -120,7 +164,7 @@ class OfflineProvider:
                 )
             )
 
-        # 4) 引用页
+        # 5) 引用页
         if len(sections) < content_count:
             sections.append(
                 SlideSpec(
@@ -131,10 +175,34 @@ class OfflineProvider:
                 )
             )
 
-        # 5) 其余内容页：按模板池取未用过的标题，全部用完后才加序号并更换文案
+        # 6) 其余内容页：按模板池取未用过的标题，并控制版式节奏
         used_titles = {section.title for section in sections}
         repeat_index = 0
+        column_index = 0
+        bullet_streak = 1 if sections and sections[-1].layout is Layout.BULLETS else 0
+
         while len(sections) < content_count:
+            if bullet_streak >= 2 and column_index < len(_COLUMN_FILLERS):
+                filler = _COLUMN_FILLERS[column_index]
+                column_index += 1
+                sections.append(SlideSpec(layout=Layout.TWO_COLUMN, **filler))
+                used_titles.add(filler["title"])
+                bullet_streak = 0
+                continue
+
+            if bullet_streak >= 2:
+                # 对比页用完后用章节页打断连续版式
+                sections.append(
+                    SlideSpec(
+                        layout=Layout.SECTION,
+                        title="02  进一步展开",
+                        subtitle="补充视角与落地细节",
+                        notes="过渡页：换口气，进入下一组内容。",
+                    )
+                )
+                bullet_streak = 0
+                continue
+
             base = next((name for name in _TITLE_ORDER if name not in used_titles), None)
             if base is None:
                 # 模板池耗尽：加序号，同时改文案，避免出现整页重复
@@ -147,10 +215,12 @@ class OfflineProvider:
                 sections.append(self._extended(base, topic, title, repeat))
                 used_titles.add(title)
                 repeat_index += 1
+                bullet_streak += 1
                 continue
 
             sections.append(self._bullets(base, topic, title=base))
             used_titles.add(base)
+            bullet_streak += 1
 
         slides = [
             SlideSpec(

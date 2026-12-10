@@ -117,7 +117,44 @@ def _bullets(slide, items: list[str], x, y, w, h, theme: Theme, *, size: float =
         _style_run(body, size=size, color=theme.fg, font=theme.body_font)
 
 
-def _footer(slide, theme: Theme, page: int, total: int, deck_title: str, *,
+def _fit_size(text: str, sizes: tuple[float, float, float], limits: tuple[int, int]) -> float:
+    """标题越长字号越小，避免换行压住正文。sizes=(大, 中, 小)，limits=(大上限, 中上限)。"""
+    length = len(text or "")
+    if length <= limits[0]:
+        return sizes[0]
+    if length <= limits[1]:
+        return sizes[1]
+    return sizes[2]
+
+
+def _page_badge(slide, theme: Theme, page: int) -> None:
+    """右下角圆形页码徽章，只显示当前页码。封面不显示。"""
+    if page <= 1:
+        return
+    size = Inches(0.42)
+    shape = slide.shapes.add_shape(
+        MSO_SHAPE.OVAL, SLIDE_W - MARGIN_X - size, SLIDE_H - Inches(0.66), size, size,
+    )
+    shape.fill.solid()
+    shape.fill.fore_color.rgb = _rgb(theme.accent)
+    shape.line.fill.background()
+    shape.shadow.inherit = False
+
+    frame = shape.text_frame
+    frame.word_wrap = False
+    frame.margin_left = 0
+    frame.margin_right = 0
+    frame.margin_top = 0
+    frame.margin_bottom = 0
+    frame.vertical_anchor = MSO_ANCHOR.MIDDLE
+    paragraph = frame.paragraphs[0]
+    paragraph.alignment = PP_ALIGN.CENTER
+    run = paragraph.add_run()
+    run.text = str(page)
+    _style_run(run, size=11, color=theme.bg, bold=True, font=theme.title_font)
+
+
+def _footer(slide, theme: Theme, page: int, deck_title: str, *,
             show_deck_title: bool = True) -> None:
     # 标题页的主标题已经占满视觉中心，再放一遍 deck title 就是纯噪音
     if show_deck_title:
@@ -126,10 +163,7 @@ def _footer(slide, theme: Theme, page: int, total: int, deck_title: str, *,
             slide, MARGIN_X, SLIDE_H - Inches(0.55), CONTENT_W - Inches(1.5), Inches(0.3),
             footer_title, size=9, color=theme.muted, font=theme.body_font,
         )
-    _textbox(
-        slide, SLIDE_W - MARGIN_X - Inches(1.2), SLIDE_H - Inches(0.55), Inches(1.2), Inches(0.3),
-        f"{page} / {total}", size=9, color=theme.muted, font=theme.body_font, align=PP_ALIGN.RIGHT,
-    )
+    _page_badge(slide, theme, page)
 
 
 def _style_cell(cell, text: str, size: float, color: str, bold: bool, font: str, fill: str) -> None:
@@ -157,7 +191,8 @@ def _layout_title(slide, spec: SlideSpec, theme: Theme, page: int, total: int, d
     _rect(slide, MARGIN_X, Inches(2.02), Inches(1.15), Inches(0.10), theme.accent)
     _textbox(
         slide, MARGIN_X, Inches(2.32), CONTENT_W - Inches(0.6), Inches(2.0), spec.title,
-        size=46, color=theme.fg, bold=True, font=theme.title_font, line_spacing=1.1,
+        size=_fit_size(spec.title, (46, 40, 34), (14, 22)),
+        color=theme.fg, bold=True, font=theme.title_font, line_spacing=1.1,
     )
     subtitle = spec.subtitle or deck.subtitle
     if subtitle:
@@ -176,7 +211,8 @@ def _layout_section(slide, spec: SlideSpec, theme: Theme, page: int, total: int,
     _rect(slide, MARGIN_X, Inches(2.55), Inches(0.09), Inches(1.55), theme.accent)
     _textbox(
         slide, MARGIN_X + Inches(0.45), Inches(2.55), CONTENT_W - Inches(0.8), Inches(1.0),
-        spec.title, size=40, color=theme.fg, bold=True, font=theme.title_font,
+        spec.title, size=_fit_size(spec.title, (40, 34, 30), (12, 20)),
+        color=theme.fg, bold=True, font=theme.title_font,
     )
     if spec.subtitle:
         _textbox(
@@ -186,10 +222,10 @@ def _layout_section(slide, spec: SlideSpec, theme: Theme, page: int, total: int,
 
 
 def _layout_bullets(slide, spec: SlideSpec, theme: Theme, page: int, total: int, deck: DeckSpec) -> None:
-    _rect(slide, MARGIN_X, Inches(0.92), Inches(1.05), Inches(0.08), theme.accent)
     _textbox(
         slide, MARGIN_X, Inches(1.16), CONTENT_W, Inches(0.95), spec.title,
-        size=34, color=theme.fg, bold=True, font=theme.title_font,
+        size=_fit_size(spec.title, (34, 30, 26), (16, 24)),
+        color=theme.fg, bold=True, font=theme.title_font,
     )
     _bullets(
         slide, spec.bullets, MARGIN_X + Inches(0.03), Inches(2.30), CONTENT_W - Inches(0.75),
@@ -198,12 +234,11 @@ def _layout_bullets(slide, spec: SlideSpec, theme: Theme, page: int, total: int,
 
 
 def _layout_two_column(slide, spec: SlideSpec, theme: Theme, page: int, total: int, deck: DeckSpec) -> None:
-    _rect(slide, MARGIN_X, Inches(0.92), Inches(1.05), Inches(0.08), theme.accent)
     _textbox(
         slide, MARGIN_X, Inches(1.16), CONTENT_W, Inches(0.95), spec.title,
-        size=34, color=theme.fg, bold=True, font=theme.title_font,
+        size=_fit_size(spec.title, (34, 30, 26), (16, 24)),
+        color=theme.fg, bold=True, font=theme.title_font,
     )
-
     gap = Inches(0.7)
     column_w = (CONTENT_W - gap) / 2
     columns = (
@@ -224,10 +259,10 @@ def _layout_two_column(slide, spec: SlideSpec, theme: Theme, page: int, total: i
 def _layout_quote(slide, spec: SlideSpec, theme: Theme, page: int, total: int, deck: DeckSpec) -> None:
     # 标题必须渲染，否则目录里的条目在正文找不到对应页
     if spec.title:
-        _rect(slide, MARGIN_X, Inches(0.92), Inches(1.05), Inches(0.08), theme.accent)
         _textbox(
             slide, MARGIN_X, Inches(1.16), CONTENT_W, Inches(0.95), spec.title,
-            size=34, color=theme.fg, bold=True, font=theme.title_font,
+            size=_fit_size(spec.title, (34, 30, 26), (16, 24)),
+            color=theme.fg, bold=True, font=theme.title_font,
         )
 
     bar_w = Inches(0.9)
@@ -245,10 +280,10 @@ def _layout_quote(slide, spec: SlideSpec, theme: Theme, page: int, total: int, d
 
 
 def _layout_table(slide, spec: SlideSpec, theme: Theme, page: int, total: int, deck: DeckSpec) -> None:
-    _rect(slide, MARGIN_X, Inches(0.92), Inches(1.05), Inches(0.08), theme.accent)
     _textbox(
         slide, MARGIN_X, Inches(1.16), CONTENT_W, Inches(0.95), spec.title,
-        size=34, color=theme.fg, bold=True, font=theme.title_font,
+        size=_fit_size(spec.title, (34, 30, 26), (16, 24)),
+        color=theme.fg, bold=True, font=theme.title_font,
     )
 
     headers = list(spec.table_headers) or ["列 1", "列 2"]
@@ -281,10 +316,44 @@ def _layout_table(slide, spec: SlideSpec, theme: Theme, page: int, total: int, d
             _style_cell(table.cell(row_index, column), text, 14, theme.fg, False, theme.body_font, fill)
 
 
+def _layout_kpi(slide, spec: SlideSpec, theme: Theme, page: int, total: int, deck: DeckSpec) -> None:
+    """关键数字页：2-4 个大数字 + 说明，替代又一条项目符号列表。"""
+    _textbox(
+        slide, MARGIN_X, Inches(1.16), CONTENT_W, Inches(0.95), spec.title,
+        size=_fit_size(spec.title, (34, 30, 26), (16, 24)),
+        color=theme.fg, bold=True, font=theme.title_font,
+    )
+
+    stats = list(spec.stats)[:4] or [("—", "暂无数据")]
+    gap = Inches(0.45)
+    width = int((CONTENT_W - gap * (len(stats) - 1)) / len(stats))
+
+    for index, (value, label) in enumerate(stats):
+        x = MARGIN_X + index * (width + gap)
+        if index > 0:
+            _rect(slide, x - int(gap / 2), Inches(2.80), Inches(0.015), Inches(2.0), theme.accent_soft)
+        _textbox(
+            slide, x, Inches(2.70), width, Inches(1.25), value,
+            size=_fit_size(value, (64, 52, 40), (4, 7)),
+            color=theme.accent, bold=True, font=theme.title_font,
+        )
+        _textbox(
+            slide, x, Inches(4.05), width, Inches(0.9), label,
+            size=15, color=theme.muted, font=theme.body_font, line_spacing=1.3,
+        )
+
+    if spec.subtitle:
+        _textbox(
+            slide, MARGIN_X, Inches(5.35), CONTENT_W, Inches(0.8), spec.subtitle,
+            size=17, color=theme.muted, font=theme.body_font,
+        )
+
+
 def _layout_closing(slide, spec: SlideSpec, theme: Theme, page: int, total: int, deck: DeckSpec) -> None:
     _textbox(
         slide, MARGIN_X, Inches(2.85), CONTENT_W, Inches(1.3), spec.title or "谢谢",
-        size=54, color=theme.fg, bold=True, font=theme.title_font, align=PP_ALIGN.CENTER,
+        size=_fit_size(spec.title or "谢谢", (54, 46, 38), (6, 12)),
+        color=theme.fg, bold=True, font=theme.title_font, align=PP_ALIGN.CENTER,
     )
     bar_w = Inches(1.1)
     _rect(slide, int((SLIDE_W - bar_w) / 2), Inches(4.25), bar_w, Inches(0.08), theme.accent)
@@ -302,6 +371,7 @@ _LAYOUTS = {
     Layout.TWO_COLUMN: _layout_two_column,
     Layout.QUOTE: _layout_quote,
     Layout.TABLE: _layout_table,
+    Layout.KPI: _layout_kpi,
     Layout.CLOSING: _layout_closing,
 }
 
@@ -322,7 +392,7 @@ def render_pptx(deck: DeckSpec, out_path: str | Path) -> Path:
         _paint_bg(slide, theme)
         renderer = _LAYOUTS.get(spec.layout, _layout_bullets)
         renderer(slide, spec, theme, page, total, deck)
-        _footer(slide, theme, page, total, deck.title, show_deck_title=page > 1)
+        _footer(slide, theme, page, deck.title, show_deck_title=page > 1)
         if spec.notes:
             slide.notes_slide.notes_text_frame.text = spec.notes
 

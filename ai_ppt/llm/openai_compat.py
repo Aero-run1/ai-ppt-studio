@@ -28,13 +28,14 @@ JSON 结构：
   "theme": "midnight | paper | ocean",
   "slides": [
     {
-      "layout": "title | section | bullets | two_column | quote | table | closing",
+      "layout": "title | section | bullets | two_column | quote | table | kpi | closing",
       "title": "本页标题",
       "subtitle": "",
       "bullets": ["要点1", "要点2"],
       "left_title": "", "left": [], "right_title": "", "right": [],
       "quote": "", "quote_by": "",
       "table_headers": [], "table_rows": [[]],
+      "stats": [{"value": "3×", "label": "成稿提速"}],
       "notes": "演讲者备注"
     }
   ]
@@ -47,8 +48,10 @@ JSON 结构：
 4. two_column 使用 left_title/left/right_title/right，左右各 2-3 条；
 5. table 使用 table_headers + table_rows，3-5 行、2-4 列，单元格不超过 12 字；
 6. quote 页使用 quote 与 quote_by；
-7. 每页都要写 notes，给演讲者一句可执行的提示；
-8. 不要编造具体数字与来源，宁可写定性判断。
+7. kpi 页使用 stats，2-4 个数字，value 不超过 6 个字符，label 不超过 14 个字；
+8. 不要连续两页使用同一种 layout；
+9. 每页都要写 notes，给演讲者一句可执行的提示；
+10. 不要编造具体数字与来源，宁可写定性判断。
 """
 
 

@@ -28,6 +28,10 @@ description: 在 ai-ppt-studio 中实现或修改 PPT 生成链路，包括契�
 - 任何在线依赖必须可降级到 `OfflineProvider`，并在返回值里体现实际 provider。
 - 文本一律走 `_textbox` / `_bullets` / `_style_cell`，不要各处重复设置字体。
 - 中文字体必须同时设置 `a:latin` 与 `a:ea`（见 `_apply_font`）。
+- 内容页标题用 `_fit_size` 按长度降字号，不允许换行压住正文。
+- 不在标题下方加装饰横线，用留白与字号对比建立层级。
+- 页码用 `_page_badge` 圆形徽章，只显示当前页；封面不显示。
+- 新增 `kpi` 版式时同步 `models.SlideSpec.stats`、提示词和两套渲染器。
 
 ## 验证命令
 

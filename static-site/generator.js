@@ -45,6 +45,44 @@
     ]
   };
 
+  const KPI_SPEC = {
+    title: '关键指标',
+    subtitle: '以下为目标值，汇报前替换为真实数据',
+    stats: [
+      ['3×', '目标：成稿提速'],
+      ['−60%', '目标：人工返工下降'],
+      ['10', '可复用版式']
+    ],
+    notes: '先念数字，再解释口径，避免听众自己猜。'
+  };
+
+  const COLUMN_FILLERS = [
+    {
+      title: '短期与长期',
+      leftTitle: '短期',
+      left: ['先跑通生成闭环', '用离线模式验证结构', '收集真实反馈'],
+      rightTitle: '长期',
+      right: ['沉淀品牌模板', '接入在线模型', '形成可复用资产'],
+      notes: '先讲短期怎么落地，再讲长期价值。'
+    },
+    {
+      title: '收益与成本',
+      leftTitle: '收益',
+      left: ['成稿时间下降', '风格统一', '模板可复用'],
+      rightTitle: '成本',
+      right: ['模板建设的一次投入', '内容审核的人力', '模型调用费用'],
+      notes: '主动讲成本，比只讲收益更可信。'
+    },
+    {
+      title: '做与不做',
+      leftTitle: '继续人工',
+      left: ['每份稿子从头排版', '风格随人波动', '经验难以沉淀'],
+      rightTitle: '采用方案',
+      right: ['结构化输入直接出稿', '主题与版式统一', '模板持续复用'],
+      notes: '用对比收束，把选择摆到听众面前。'
+    }
+  ];
+
   // ---------- 内容结构 ----------
 
   function fill(text, topic) {
@@ -95,6 +133,16 @@
 
     if (sections.length < contentCount) {
       sections.push({
+        layout: 'kpi',
+        title: KPI_SPEC.title,
+        subtitle: KPI_SPEC.subtitle,
+        stats: KPI_SPEC.stats.map(function (item) { return item.slice(); }),
+        notes: KPI_SPEC.notes
+      });
+    }
+
+    if (sections.length < contentCount) {
+      sections.push({
         layout: 'table',
         title: '里程碑规划',
         headers: TABLE_SPEC.headers,
@@ -116,13 +164,46 @@
     const used = {};
     sections.forEach(function (item) { used[item.title] = true; });
     let repeatIndex = 0;
+    let columnIndex = 0;
+    let bulletStreak = sections.length && sections[sections.length - 1].layout === 'bullets' ? 1 : 0;
+
     while (sections.length < contentCount) {
+      if (bulletStreak >= 2 && columnIndex < COLUMN_FILLERS.length) {
+        const filler = COLUMN_FILLERS[columnIndex];
+        columnIndex += 1;
+        sections.push({
+          layout: 'two_column',
+          title: filler.title,
+          leftTitle: filler.leftTitle,
+          left: filler.left.slice(),
+          rightTitle: filler.rightTitle,
+          right: filler.right.slice(),
+          notes: filler.notes
+        });
+        used[filler.title] = true;
+        bulletStreak = 0;
+        continue;
+      }
+
+      if (bulletStreak >= 2) {
+        sections.push({
+          layout: 'section',
+          title: '02  进一步展开',
+          subtitle: '补充视角与落地细节',
+          notes: '过渡页：换口气，进入下一组内容。'
+        });
+        bulletStreak = 0;
+        continue;
+      }
+
       const base = TITLES.find(function (name) { return !used[name]; });
       if (base) {
         sections.push(bulletsSlide(base, topic));
         used[base] = true;
+        bulletStreak += 1;
         continue;
       }
+
       let repeat = 2;
       const name = TITLES[repeatIndex % TITLES.length];
       let title = name + '（' + repeat + '）';
@@ -133,6 +214,7 @@
       sections.push(extendedSlide(name, topic, title, repeat));
       used[title] = true;
       repeatIndex += 1;
+      bulletStreak += 1;
     }
 
     let slides = [{
@@ -222,11 +304,30 @@
     slide.addText(runs, { x: x, y: y, w: w, h: h, fontFace: FONT, margin: 0, valign: 'top' });
   }
 
-  function addTitleBar(pptx, slide, theme) {
-    addRect(pptx, slide, 0.95, 0.92, 1.05, 0.08, theme.accent);
+  function fitSize(text, sizes, limits) {
+    const length = (text || '').length;
+    if (length <= limits[0]) return sizes[0];
+    if (length <= limits[1]) return sizes[1];
+    return sizes[2];
   }
 
-  function addFooter(slide, page, total, deckTitle, theme, showTitle) {
+  function addPageBadge(pptx, slide, theme, page) {
+    if (page <= 1) return;
+    const size = 0.42;
+    const x = 13.333 - 0.95 - size;
+    const y = 7.5 - 0.66;
+    slide.addShape(pptx.ShapeType.ellipse, {
+      x: x, y: y, w: size, h: size,
+      fill: { color: theme.accent },
+      line: { color: theme.accent, width: 0 }
+    });
+    addText(slide, String(page), {
+      x: x, y: y, w: size, h: size,
+      fontSize: 11, color: theme.bg, bold: true, align: 'center', valign: 'mid'
+    });
+  }
+
+  function addFooter(pptx, slide, theme, page, deckTitle, showTitle) {
     if (showTitle) {
       const title = deckTitle.length > 12 ? deckTitle.slice(0, 12) + '…' : deckTitle;
       addText(slide, title, {
@@ -234,10 +335,7 @@
         fontSize: 9, color: theme.muted, valign: 'mid'
       });
     }
-    addText(slide, page + ' / ' + total, {
-      x: 11.18, y: 6.95, w: 1.2, h: 0.3,
-      fontSize: 9, color: theme.muted, align: 'right', valign: 'mid'
-    });
+    addPageBadge(pptx, slide, theme, page);
   }
 
   const RENDERERS = {
@@ -245,7 +343,8 @@
       addRect(pptx, slide, 0.95, 2.02, 1.15, 0.10, theme.accent);
       addText(slide, spec.title, {
         x: 0.95, y: 2.32, w: 11.4, h: 2.0,
-        fontSize: 46, bold: true, color: theme.fg, lineSpacingMultiple: 1.1
+        fontSize: fitSize(spec.title, [46, 40, 34], [14, 22]),
+        bold: true, color: theme.fg, lineSpacingMultiple: 1.1
       });
       if (spec.subtitle) {
         addText(slide, spec.subtitle, {
@@ -259,7 +358,8 @@
       addRect(pptx, slide, 0.95, 2.55, 0.09, 1.55, theme.accent);
       addText(slide, spec.title, {
         x: 1.40, y: 2.55, w: 10.8, h: 1.0,
-        fontSize: 40, bold: true, color: theme.fg
+        fontSize: fitSize(spec.title, [40, 34, 30], [12, 20]),
+        bold: true, color: theme.fg
       });
       if (spec.subtitle) {
         addText(slide, spec.subtitle, {
@@ -269,22 +369,21 @@
       }
     },
 
-    bullets: function (pptx, slide, spec, theme) {
-      addTitleBar(pptx, slide, theme);
+    bullets: function (pptx, slide, spec, theme, page) {
       addText(slide, spec.title, {
         x: 0.95, y: 1.16, w: 11.4, h: 0.95,
-        fontSize: 34, bold: true, color: theme.fg
+        fontSize: fitSize(spec.title, [34, 30, 26], [16, 24]),
+        bold: true, color: theme.fg
       });
       addBullets(slide, spec.bullets, 0.98, 2.30, 11.05, 4.2, theme, 20);
     },
 
-    two_column: function (pptx, slide, spec, theme) {
-      addTitleBar(pptx, slide, theme);
+    two_column: function (pptx, slide, spec, theme, page) {
       addText(slide, spec.title, {
         x: 0.95, y: 1.16, w: 11.4, h: 0.95,
-        fontSize: 34, bold: true, color: theme.fg
+        fontSize: fitSize(spec.title, [34, 30, 26], [16, 24]),
+        bold: true, color: theme.fg
       });
-
       const columnW = (11.43 - 0.7) / 2;
       const columns = [
         { x: 0.95, heading: spec.leftTitle || '左栏', items: spec.left },
@@ -301,12 +400,12 @@
       });
     },
 
-    quote: function (pptx, slide, spec, theme) {
+    quote: function (pptx, slide, spec, theme, page) {
       if (spec.title) {
-        addTitleBar(pptx, slide, theme);
         addText(slide, spec.title, {
           x: 0.95, y: 1.16, w: 11.4, h: 0.95,
-          fontSize: 34, bold: true, color: theme.fg
+          fontSize: fitSize(spec.title, [34, 30, 26], [16, 24]),
+          bold: true, color: theme.fg
         });
       }
       addRect(pptx, slide, 6.2165, 2.45, 0.9, 0.08, theme.accent);
@@ -323,11 +422,11 @@
       }
     },
 
-    table: function (pptx, slide, spec, theme) {
-      addTitleBar(pptx, slide, theme);
+    table: function (pptx, slide, spec, theme, page) {
       addText(slide, spec.title, {
         x: 0.95, y: 1.16, w: 11.4, h: 0.95,
-        fontSize: 34, bold: true, color: theme.fg
+        fontSize: fitSize(spec.title, [34, 30, 26], [16, 24]),
+        bold: true, color: theme.fg
       });
 
       const headers = spec.headers.map(function (text) {
@@ -360,10 +459,46 @@
       });
     },
 
+    kpi: function (pptx, slide, spec, theme, page) {
+      addText(slide, spec.title, {
+        x: 0.95, y: 1.16, w: 11.4, h: 0.95,
+        fontSize: fitSize(spec.title, [34, 30, 26], [16, 24]),
+        bold: true, color: theme.fg
+      });
+
+      const stats = (spec.stats && spec.stats.length ? spec.stats : [['—', '暂无数据']]).slice(0, 4);
+      const gap = 0.45;
+      const width = (11.43 - gap * (stats.length - 1)) / stats.length;
+
+      stats.forEach(function (item, index) {
+        const x = 0.95 + index * (width + gap);
+        if (index > 0) {
+          addRect(pptx, slide, x - gap / 2, 2.80, 0.015, 2.0, theme.accentSoft);
+        }
+        addText(slide, String(item[0]), {
+          x: x, y: 2.70, w: width, h: 1.25,
+          fontSize: fitSize(String(item[0]), [64, 52, 40], [4, 7]),
+          bold: true, color: theme.accent
+        });
+        addText(slide, String(item[1]), {
+          x: x, y: 4.05, w: width, h: 0.9,
+          fontSize: 15, color: theme.muted, lineSpacingMultiple: 1.3
+        });
+      });
+
+      if (spec.subtitle) {
+        addText(slide, spec.subtitle, {
+          x: 0.95, y: 5.35, w: 11.43, h: 0.8,
+          fontSize: 17, color: theme.muted
+        });
+      }
+    },
+
     closing: function (pptx, slide, spec, theme) {
       addText(slide, spec.title || '谢谢', {
         x: 0.95, y: 2.85, w: 11.43, h: 1.3,
-        fontSize: 54, bold: true, color: theme.fg, align: 'center'
+        fontSize: fitSize(spec.title || '谢谢', [54, 46, 38], [6, 12]),
+        bold: true, color: theme.fg, align: 'center'
       });
       addRect(pptx, slide, 6.1165, 4.25, 1.1, 0.08, theme.accent);
       if (spec.subtitle) {
@@ -389,7 +524,7 @@
       slide.background = { color: theme.bg };
       const render = RENDERERS[spec.layout] || RENDERERS.bullets;
       render(pptx, slide, spec, theme, index + 1);
-      addFooter(slide, index + 1, slides.length, config.topic, theme, index > 0);
+      addFooter(pptx, slide, theme, index + 1, config.topic, index > 0);
       if (spec.notes) slide.addNotes(spec.notes);
     });
 
