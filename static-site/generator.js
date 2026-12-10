@@ -699,17 +699,38 @@
     };
   }
 
-  /** 自动配色：按主题关键词取色，例如足球→草坪绿。 */
-  function buildAutoPalette(topic) {
-    const decor = analyzeDecor(topic, '');
-    const accent = decor.accent || '5B8CFF';
+  /** 自动配色：扫描整份大纲的关键词，按命中权重选主题色。 */
+  function buildAutoPalette(topic, outline) {
+    const deck = Array.isArray(outline) ? outline : [];
+    let best = null;
+    let bestScore = 0;
+
+    DECOR_RECIPES.forEach(function (recipe) {
+      let score = 0;
+      if (recipe.test.test(String(topic || ''))) score += 3;
+      deck.forEach(function (slide) {
+        if (recipe.test.test(String(slide.title || ''))) score += 2;
+        const body = []
+          .concat(slide.bullets || [], slide.left || [], slide.right || [], slide.headers || [])
+          .concat((slide.rows || []).reduce(function (all, row) { return all.concat(row || []); }, []))
+          .concat((slide.stats || []).reduce(function (all, item) { return all.concat(item || []); }, []))
+          .concat([slide.quote || '', slide.subtitle || '']);
+        if (recipe.test.test(body.join(' '))) score += 1;
+      });
+      if (score > bestScore) {
+        bestScore = score;
+        best = recipe;
+      }
+    });
+
+    const accent = best ? best.accent : '5B8CFF';
     return {
       bg: mixHex('0B1020', accent, 0.10),
       fg: 'F5F7FF',
       muted: '9AA4C0',
       accent: accent,
-      accentSoft: decor.soft || '1B2544',
-      label: decor.label || '通用'
+      accentSoft: best ? best.soft : '1B2544',
+      label: best ? best.label + (deck.length ? ' · 整份大纲' : '') : '通用'
     };
   }
 

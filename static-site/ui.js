@@ -178,6 +178,7 @@
 
   function scheduleSave() {
     setDraftStatus('有未保存修改');
+    if (state.paletteMode === 'auto') syncPalette();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () { saveNow(false); }, 700);
   }
@@ -286,7 +287,7 @@
       return window.AIPptGenerator.buildCustomPalette(state.customBg, state.customAccent);
     }
     const typed = $('topic') ? $('topic').value.trim() : '';
-    return window.AIPptGenerator.buildAutoPalette(typed || state.topic);
+    return window.AIPptGenerator.buildAutoPalette(typed || state.topic, state.outline);
   }
 
   function syncPalette() {
