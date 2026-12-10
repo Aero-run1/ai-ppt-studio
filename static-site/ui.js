@@ -38,6 +38,9 @@
   let pendingImage = null;
   let importedFile = null;
   let outlineRefreshTimer = null;
+  let canvasIndex = null;
+  let canvasElements = [];
+  let canvasSelected = null;
 
   function refreshOutlineSoon() {
     clearTimeout(outlineRefreshTimer);
@@ -435,8 +438,15 @@
     fillImageTargets();
   }
 
-  function paintPreview(container, slide, palette) {
-    container.replaceChildren();
+  function syncCanvasText(slide) {
+    if (!slide.canvas || !slide.canvas.length) return;
+    slide.canvas.forEach(function (element) {
+      if (element.role === 'title') element.text = slide.title || '';
+      if (element.role === 'body') element.text = (slide.bullets || []).join('\n');
+    });
+  }
+
+  function paintPreview(container, slide, palette) {    container.replaceChildren();
     container.style.background = '#' + palette.bg;
     container.style.color = '#' + palette.fg;
     container.style.backgroundImage = '';
@@ -513,6 +523,9 @@
     if (slide.decor) {
       head.appendChild(el('span', 'layout-tag', '美化：' + slide.decor.label));
     }
+    if (slide.canvas && slide.canvas.length) {
+      head.appendChild(el('span', 'layout-tag', '画布'));
+    }
     head.appendChild(el('span', 'grow'));
 
     const up = el('button', 'icon-btn', '上');
@@ -529,6 +542,10 @@
       renderOutline();
     });
     head.append(up, down, remove);
+    const canvasBtn = el('button', 'icon-btn', '画');
+    canvasBtn.title = '画布编辑';
+    canvasBtn.addEventListener('click', function () { openCanvas(index); });
+    head.insertBefore(canvasBtn, up);
     if (textLocked()) {
       [up, down, remove].forEach(function (button) {
         button.disabled = true;
@@ -539,12 +556,14 @@
 
     content.appendChild(textField('标题', slide.title || '', function (value) {
       slide.title = value;
+      syncCanvasText(slide);
       persist();
     }));
 
     if (slide.layout === 'bullets') {
       content.appendChild(areaField('要点（每行一条）', (slide.bullets || []).join('\n'), function (value) {
         slide.bullets = value.split('\n').map(function (line) { return line.trim(); }).filter(Boolean);
+        syncCanvasText(slide);
         persist();
       }));
     } else if (slide.layout === 'two_column') {
@@ -816,6 +835,180 @@
     toast('已插入到第 ' + (index + 1) + ' 页');
   }
 
+  // ---------- 画布编辑 ----------
+
+  function defaultCanvas(slide) {
+    const elements = [];
+    elements.push({
+      id: 'title', type: 'text', role: 'title', text: slide.title || '',
+      x: 7, y: 13, w: 86, h: 14, size: 34, bold: true, color: 'fg'
+    });
+    const body = (slide.bullets || []).join('\n');
+    const source = slide.imageData || (slide.images && slide.images[0]);
+    if (body) {
+      elements.push({
+        id: 'body', type: 'text', role: 'body', text: body,
+        x: 7, y: 34, w: source ? 54 : 86, h: 50, size: 20, bold: false, color: 'fg'
+      });
+    }
+    if (source) {
+      elements.push({ id: 'image', type: 'image', src: source, x: 64, y: 30, w: 30, h: 48 });
+    }
+    return elements;
+  }
+
+  function resolveColor(role, palette) {
+    if (role === 'accent') return palette.accent;
+    if (role === 'muted') return palette.muted;
+    return palette.fg;
+  }
+
+  function applyGeometry(node, element) {
+    node.style.left = element.x + '%';
+    node.style.top = element.y + '%';
+    node.style.width = element.w + '%';
+    node.style.height = element.h + '%';
+  }
+
+  function selectCanvasElement(node) {
+    document.querySelectorAll('.canvas-el.selected').forEach(function (item) {
+      item.classList.remove('selected');
+    });
+    node.classList.add('selected');
+    canvasSelected = Number(node.dataset.index);
+  }
+
+  function bindDrag(node, handle, element) {
+    handle.addEventListener('pointerdown', function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      selectCanvasElement(node);
+      const stage = $('canvas-stage').getBoundingClientRect();
+      const startX = event.clientX;
+      const startY = event.clientY;
+      const startLeft = element.x;
+      const startTop = element.y;
+
+      const move = function (moveEvent) {
+        const dx = (moveEvent.clientX - startX) / stage.width * 100;
+        const dy = (moveEvent.clientY - startY) / stage.height * 100;
+        element.x = Math.max(0, Math.min(100 - element.w, startLeft + dx));
+        element.y = Math.max(0, Math.min(100 - element.h, startTop + dy));
+        applyGeometry(node, element);
+      };
+      const stop = function () {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', stop);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', stop);
+    });
+  }
+
+  function bindResize(node, handle, element) {
+    handle.addEventListener('pointerdown', function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      selectCanvasElement(node);
+      const stage = $('canvas-stage').getBoundingClientRect();
+      const startX = event.clientX;
+      const startY = event.clientY;
+      const startW = element.w;
+      const startH = element.h;
+
+      const move = function (moveEvent) {
+        const dx = (moveEvent.clientX - startX) / stage.width * 100;
+        const dy = (moveEvent.clientY - startY) / stage.height * 100;
+        element.w = Math.max(8, Math.min(100 - element.x, startW + dx));
+        element.h = Math.max(6, Math.min(100 - element.y, startH + dy));
+        applyGeometry(node, element);
+      };
+      const stop = function () {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', stop);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', stop);
+    });
+  }
+
+  function renderCanvas() {
+    const stage = $('canvas-stage');
+    const palette = currentPalette();
+    stage.replaceChildren();
+    stage.style.background = '#' + palette.bg;
+    canvasSelected = null;
+
+    canvasElements.forEach(function (element, index) {
+      const node = el('div', 'canvas-el');
+      node.dataset.index = String(index);
+      applyGeometry(node, element);
+      node.addEventListener('pointerdown', function () { selectCanvasElement(node); });
+
+      if (element.type === 'image') {
+        const image = document.createElement('img');
+        image.src = element.src;
+        image.alt = '';
+        node.appendChild(image);
+      } else {
+        const text = el('div', 'el-text');
+        text.contentEditable = 'true';
+        text.textContent = element.text || '';
+        text.style.fontSize = (element.size || 20) * 0.94 + 'px';
+        text.style.fontWeight = element.bold ? '700' : '400';
+        text.style.color = '#' + resolveColor(element.color, palette);
+        text.style.lineHeight = '1.35';
+        text.addEventListener('input', function () { element.text = text.innerText; });
+        node.appendChild(text);
+      }
+
+      const drag = el('span', 'drag');
+      const resize = el('span', 'resize');
+      node.append(drag, resize);
+      bindDrag(node, drag, element);
+      bindResize(node, resize, element);
+      stage.appendChild(node);
+    });
+  }
+
+  function openCanvas(index) {
+    const slide = state.outline[index];
+    if (!slide) return;
+    canvasIndex = index;
+    canvasElements = slide.canvas && slide.canvas.length
+      ? JSON.parse(JSON.stringify(slide.canvas))
+      : defaultCanvas(slide);
+    $('canvas-title').textContent = '画布编辑 · 第 ' + (index + 1) + ' 页';
+    $('canvas-modal').hidden = false;
+    renderCanvas();
+  }
+
+  function closeCanvas() {
+    $('canvas-modal').hidden = true;
+    canvasIndex = null;
+    canvasElements = [];
+  }
+
+  function saveCanvas() {
+    if (canvasIndex == null) return;
+    const pageLabel = canvasIndex + 1;
+    const slide = state.outline[canvasIndex];
+    slide.canvas = canvasElements.map(function (element) { return Object.assign({}, element); });
+
+    const titleElement = canvasElements.filter(function (element) { return element.role === 'title'; })[0];
+    const bodyElement = canvasElements.filter(function (element) { return element.role === 'body'; })[0];
+    if (titleElement) slide.title = String(titleElement.text || '').split('\n')[0].slice(0, 80);
+    if (bodyElement) {
+      slide.bullets = String(bodyElement.text || '').split('\n')
+        .map(function (line) { return line.trim(); }).filter(Boolean);
+    }
+
+    persist();
+    renderOutline();
+    closeCanvas();
+    toast('第 ' + pageLabel + ' 页画布已保存');
+  }
+
   // ---------- 生成 ----------
 
   async function generate() {
@@ -1022,6 +1215,39 @@
       state.editPolicy.noNewImages = event.target.checked;
       persist();
       toast(event.target.checked ? '已锁定图片与装饰' : '已允许新增图片与装饰');
+    });
+
+    $('canvas-close').addEventListener('click', closeCanvas);
+    $('canvas-save').addEventListener('click', saveCanvas);
+    $('canvas-delete').addEventListener('click', function () {
+      if (canvasSelected == null) { toast('先选中一个元素'); return; }
+      canvasElements.splice(canvasSelected, 1);
+      renderCanvas();
+    });
+    $('canvas-add-text').addEventListener('click', function () {
+      canvasElements.push({
+        id: 'text-' + Date.now(), type: 'text', role: 'body', text: '双击编辑文字',
+        x: 20, y: 40, w: 40, h: 12, size: 20, bold: false, color: 'fg'
+      });
+      renderCanvas();
+    });
+    $('canvas-add-image').addEventListener('click', function () { $('canvas-image-file').click(); });
+    $('canvas-image-file').addEventListener('change', function (event) {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = '';
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function () {
+        canvasElements.push({
+          id: 'image-' + Date.now(), type: 'image', src: String(reader.result),
+          x: 30, y: 30, w: 30, h: 40
+        });
+        renderCanvas();
+      };
+      reader.readAsDataURL(file);
+    });
+    $('canvas-modal').addEventListener('click', function (event) {
+      if (event.target === $('canvas-modal')) closeCanvas();
     });
 
     document.querySelectorAll('#palette-chips .chip').forEach(function (chip) {

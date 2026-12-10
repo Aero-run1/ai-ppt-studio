@@ -885,6 +885,33 @@
     return palette;
   }
 
+  function renderCanvasElements(pptx, slide, spec, theme) {
+    spec.canvas.forEach(function (element) {
+      const x = 13.333 * (element.x || 0) / 100;
+      const y = 7.5 * (element.y || 0) / 100;
+      const w = 13.333 * (element.w || 10) / 100;
+      const h = 7.5 * (element.h || 10) / 100;
+
+      if (element.type === 'image' && element.src) {
+        slide.addImage({
+          data: element.src, x: x, y: y, w: w, h: h,
+          sizing: { type: 'cover', w: w, h: h }
+        });
+        return;
+      }
+
+      const color = element.color === 'accent' ? theme.accent
+        : element.color === 'muted' ? theme.muted : theme.fg;
+      addText(slide, element.text || '', {
+        x: x, y: y, w: w, h: h,
+        fontSize: element.size || 20,
+        bold: !!element.bold,
+        color: color,
+        valign: 'top'
+      });
+    });
+  }
+
   function createPresentation(PptxGenJS, config) {
     const pptx = new PptxGenJS();
     pptx.layout = 'LAYOUT_WIDE';
@@ -899,7 +926,11 @@
       slide.background = { color: theme.bg };
       const palette = decorate(pptx, slide, spec, theme);
       const render = RENDERERS[spec.layout] || RENDERERS.bullets;
-      render(pptx, slide, spec, palette, index + 1);
+      if (spec.canvas && spec.canvas.length) {
+        renderCanvasElements(pptx, slide, spec, palette);
+      } else {
+        render(pptx, slide, spec, palette, index + 1);
+      }
       addFooter(pptx, slide, palette, index + 1, config.topic, index > 0, config);
       if (spec.notes) slide.addNotes(spec.notes);
     });
