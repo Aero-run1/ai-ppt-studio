@@ -752,6 +752,34 @@
     });
   }
 
+  // 预览里的田径装饰：跑道线 + 跑动人影，与导出的矢量装饰保持同一意象
+  function trackDecorSvg(color) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', 'pv-decor');
+    svg.setAttribute('viewBox', '0 0 200 120');
+    svg.setAttribute('aria-hidden', 'true');
+    const paint = '#' + color;
+    const add = function (tag, attrs) {
+      const node = document.createElementNS(ns, tag);
+      Object.keys(attrs).forEach(function (key) { node.setAttribute(key, attrs[key]); });
+      svg.appendChild(node);
+    };
+    for (let index = 0; index < 6; index += 1) {
+      add('rect', {
+        x: 92, y: 64 + index * 10, width: 112, height: 1.4,
+        fill: paint, opacity: .18, transform: 'rotate(-7 148 ' + (64 + index * 10) + ')'
+      });
+    }
+    add('circle', { cx: 128, cy: 30, r: 6, fill: paint, opacity: .3 });
+    add('rect', { x: 121, y: 39, width: 7.5, height: 23, rx: 3.5, fill: paint, opacity: .3, transform: 'rotate(18 124.7 50.5)' });
+    add('rect', { x: 123, y: 43, width: 21, height: 6, rx: 3, fill: paint, opacity: .3, transform: 'rotate(-24 133.5 46)' });
+    add('rect', { x: 104, y: 47, width: 19, height: 6, rx: 3, fill: paint, opacity: .3, transform: 'rotate(30 113.5 50)' });
+    add('rect', { x: 125, y: 61, width: 23, height: 6, rx: 3, fill: paint, opacity: .3, transform: 'rotate(52 136.5 64)' });
+    add('rect', { x: 108, y: 65, width: 21, height: 6, rx: 3, fill: paint, opacity: .3, transform: 'rotate(-30 118.5 68)' });
+    return svg;
+  }
+
   function paintPreview(container, slide, palette) {    container.replaceChildren();
     container.style.background = '#' + palette.bg;
     container.style.color = '#' + palette.fg;
@@ -766,6 +794,10 @@
         'linear-gradient(rgba(0,0,0,.35), rgba(0,0,0,.7)), url("' + slide.imageData + '")';
       container.style.backgroundSize = 'cover';
       container.style.backgroundPosition = 'center';
+    }
+
+    if (slide.decor && slide.decor.motif === 'track') {
+      container.appendChild(trackDecorSvg(accent));
     }
 
     const title = el('div', 'pv-title', slide.title || '');
@@ -807,12 +839,6 @@
       image.src = slide.images[0];
       image.alt = '';
       container.appendChild(image);
-    }
-
-    if (slide.decor && slide.decor.tip) {
-      const tip = el('div', 'pv-tip', '小贴士：' + slide.decor.tip);
-      tip.style.color = '#' + accent;
-      container.appendChild(tip);
     }
   }
 
@@ -1081,7 +1107,7 @@
     slide.decor = decor;
     persist();
     renderOutline();
-    updateBeautifyNote('已应用：' + decor.label + (decor.tip ? ' · 含小贴士与场景' : ' · 中性线条'));
+    updateBeautifyNote('已应用：' + decor.label + ' · 主题装饰');
     toast('第 ' + (index + 1) + ' 页已美化：' + decor.label);
   }
 

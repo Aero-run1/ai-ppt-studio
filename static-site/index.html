@@ -279,6 +279,13 @@
   }
   .pv-gallery { display: flex; gap: 8px; margin-top: 10px; }
   .pv-gallery .thumb { width: 120px; height: 68px; object-fit: cover; }
+  .slide-preview .pv-decor {
+    position: absolute; right: 0; bottom: 0;
+    width: 72%; height: 66%; z-index: 0; pointer-events: none;
+  }
+  .slide-preview .pv-title,
+  .slide-preview .pv-sub,
+  .slide-preview .pv-body { position: relative; z-index: 1; }
   .slide-preview .pv-title { font-weight: 700; line-height: 1.3; }
   .slide-preview .pv-sub { font-size: .9em; margin-top: .4em; }
   .slide-preview .pv-body { margin-top: .5em; flex: 1; overflow: hidden; }
@@ -286,7 +293,6 @@
     font-size: .85em; line-height: 1.5;
     display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
   }
-  .slide-preview .pv-tip { margin-top: auto; font-size: .75em; line-height: 1.4; }
   @media (max-width: 1000px) { .slide-card { grid-template-columns: 1fr; } }
   .slide-card-head {
     display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
@@ -708,7 +714,7 @@
       <div class="section-head">
         <div>
           <h2>AI配图</h2>
-          <div class="meta">按当前页主题做同主题美化：换配色、加装饰、补一条小贴士，不改原文案。</div>
+          <div class="meta">按当前页主题做同主题美化：换配色、加与主题相关的装饰（如田径配跑道线、起跑器与跑动人影），不改原文案。</div>
         </div>
       </div>
 

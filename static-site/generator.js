@@ -59,6 +59,15 @@
   // 主题美化配方：只换配色与装饰，不改原文案
   const DECOR_RECIPES = [
     {
+      label: '田径',
+      test: /田径|短跑|长跑|中长跑|接力|跨栏|马拉松|起跑|跑道|跑步|冲刺|sprint|track|athletics|marathon/i,
+      motif: 'track',
+      accent: 'D9480F',
+      soft: '3A1A10',
+      tip: '起跑前三步要压低重心，先把步频带起来。',
+      scenario: '田径训练 / 校运会 / 体能展示'
+    },
+    {
       label: '足球',
       test: /足球|球赛|世界杯|射门|soccer|football/i,
       motif: 'football',
@@ -769,12 +778,33 @@
     const stroke = { color: accent, width: 1, transparency: 72 };
     const faint = { color: accent, transparency: 93 };
     const none = { color: accent, transparency: 100 };
-    const bar = function (x, y, w, h, transparency) {
+    const bar = function (x, y, w, h, transparency, rotate) {
       slide.addShape(pptx.ShapeType.rect, {
-        x: x, y: y, w: w, h: h,
+        x: x, y: y, w: w, h: h, rotate: rotate || 0,
         fill: { color: accent, transparency: transparency },
         line: { color: accent, width: 0 }
       });
+    };
+    const limb = function (x, y, w, h, rotate, opacity) {
+      slide.addShape(pptx.ShapeType.rect, {
+        x: x, y: y, w: w, h: h, rotate: rotate,
+        fill: { color: accent, transparency: opacity },
+        line: { color: accent, width: 0 }
+      });
+    };
+    // 跑动人影：头 + 躯干 + 四肢，全部用旋转矩形拼出来
+    const runner = function (x, y, scale, opacity) {
+      const s = scale;
+      slide.addShape(pptx.ShapeType.ellipse, {
+        x: x + 0.34 * s, y: y, w: 0.2 * s, h: 0.2 * s,
+        fill: { color: accent, transparency: opacity },
+        line: { color: accent, width: 0 }
+      });
+      limb(x + 0.28 * s, y + 0.2 * s, 0.14 * s, 0.5 * s, 18, opacity);
+      limb(x + 0.34 * s, y + 0.24 * s, 0.34 * s, 0.08 * s, -22, opacity);
+      limb(x + 0.02 * s, y + 0.28 * s, 0.3 * s, 0.08 * s, 32, opacity);
+      limb(x + 0.3 * s, y + 0.62 * s, 0.4 * s, 0.09 * s, 55, opacity);
+      limb(x + 0.14 * s, y + 0.66 * s, 0.36 * s, 0.09 * s, -32, opacity);
     };
     const ring = function (x, y, size, opacity) {
       slide.addShape(pptx.ShapeType.ellipse, {
@@ -783,6 +813,20 @@
         line: { color: accent, width: 1, transparency: opacity }
       });
     };
+
+    if (motif === 'track') {
+      // 跑道分道线，右下角斜向铺开
+      for (let index = 0; index < 6; index += 1) {
+        bar(9.0, 4.75 + index * 0.4, 4.3, 0.035, 92, -7);
+      }
+      // 起跑器：底座 + 两块踏板
+      limb(11.25, 6.02, 0.7, 0.1, -14, 76);
+      limb(11.45, 5.72, 0.52, 0.09, -14, 76);
+      limb(11.72, 6.12, 0.16, 0.44, 0, 82);
+      // 跑动的人影
+      runner(9.6, 3.6, 1.7, 86);
+      return;
+    }
 
     if (motif === 'football') {
       for (let index = 0; index < 3; index += 1) bar(12.55 + index * 0.26, 0, 0.12, 7.5, 94);
@@ -868,20 +912,6 @@
     });
 
     drawMotif(pptx, slide, decor.motif || 'grid', accent);
-
-    const skip = ['title', 'section', 'closing', 'image'];
-    if (decor.tip && skip.indexOf(spec.layout) === -1) {
-      addText(slide, '小贴士：' + decor.tip, {
-        x: 6.2, y: 0.56, w: 6.23, h: 0.3,
-        fontSize: 10, color: accent, align: 'right'
-      });
-      if (decor.scenario) {
-        addText(slide, '适用场景：' + decor.scenario, {
-          x: 6.2, y: 0.84, w: 6.23, h: 0.28,
-          fontSize: 9, color: theme.muted, align: 'right'
-        });
-      }
-    }
     return palette;
   }
 
