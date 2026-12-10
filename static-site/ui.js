@@ -485,6 +485,14 @@
     });
     container.appendChild(body);
 
+    if (slide.images && slide.images[0] && slide.layout !== 'image') {
+      const image = document.createElement('img');
+      image.className = 'pv-image';
+      image.src = slide.images[0];
+      image.alt = '';
+      container.appendChild(image);
+    }
+
     if (slide.decor && slide.decor.tip) {
       const tip = el('div', 'pv-tip', '小贴士：' + slide.decor.tip);
       tip.style.color = '#' + accent;
@@ -598,6 +606,19 @@
 
     card.appendChild(content);
     card.addEventListener('input', function () { paintPreview(preview, slide, palette); });
+
+    if (slide.images && slide.images.length) {
+      const gallery = el('div', 'pv-gallery');
+      slide.images.slice(0, 2).forEach(function (source) {
+        const image = el('img', 'thumb');
+        image.src = source;
+        image.alt = '原 PPT 配图';
+        gallery.appendChild(image);
+      });
+      content.appendChild(gallery);
+      content.appendChild(el('div', 'meta', '来自原 PPT 的配图，会随本页一起重新生成'));
+    }
+
     return card;
   }
 

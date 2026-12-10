@@ -211,7 +211,15 @@
     border: 1px solid var(--line); border-radius: 10px;
     padding: 12px; overflow: hidden;
     display: flex; flex-direction: column;
+    position: relative;
   }
+  .slide-preview .pv-image {
+    position: absolute; right: 10px; bottom: 10px;
+    width: 36%; height: 50%; object-fit: cover;
+    border-radius: 6px; opacity: .95;
+  }
+  .pv-gallery { display: flex; gap: 8px; margin-top: 10px; }
+  .pv-gallery .thumb { width: 120px; height: 68px; object-fit: cover; }
   .slide-preview .pv-title { font-weight: 700; line-height: 1.3; }
   .slide-preview .pv-sub { font-size: 9px; margin-top: 4px; }
   .slide-preview .pv-body { margin-top: 6px; flex: 1; overflow: hidden; }

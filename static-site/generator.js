@@ -506,7 +506,14 @@
         fontSize: fitSize(spec.title, [34, 30, 26], [16, 24]),
         bold: true, color: theme.fg
       });
-      addBullets(slide, spec.bullets, 0.98, 2.30, 11.05, 4.2, theme, 20);
+      const picture = spec.images && spec.images[0];
+      if (picture) {
+        slide.addImage({
+          data: picture, x: 8.45, y: 2.15, w: 3.95, h: 3.95,
+          sizing: { type: 'cover', w: 3.95, h: 3.95 }
+        });
+      }
+      addBullets(slide, spec.bullets, 0.98, 2.30, picture ? 7.15 : 11.05, 4.2, theme, 20);
     },
 
     two_column: function (pptx, slide, spec, theme, page) {

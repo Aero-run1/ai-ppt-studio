@@ -41,6 +41,42 @@
       });
   }
 
+  const IMAGE_MIME = {
+    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+    gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp'
+  };
+
+  function resolveMediaPath(target) {
+    if (!target || /^https?:/i.test(target)) return '';
+    if (target.charAt(0) === '/') return target.slice(1);
+    if (target.indexOf('../') === 0) return 'ppt/' + target.slice(3);
+    return 'ppt/slides/' + target;
+  }
+
+  async function readSlideImages(zip, slideNumber) {
+    const relPath = 'ppt/slides/_rels/slide' + slideNumber + '.xml.rels';
+    if (!zip.files[relPath]) return [];
+    const rels = await zip.files[relPath].async('string');
+    const targets = [];
+    const pattern = /<Relationship[^>]*Type="[^"]*\/image"[^>]*Target="([^"]+)"/g;
+    let match;
+    while ((match = pattern.exec(rels))) targets.push(match[1]);
+
+    const images = [];
+    for (let index = 0; index < targets.length && images.length < 2; index += 1) {
+      const path = resolveMediaPath(targets[index]);
+      const file = path && zip.files[path];
+      if (!file) continue;
+      const extension = path.split('.').pop().toLowerCase();
+      const mime = IMAGE_MIME[extension];
+      if (!mime) continue;
+      const base64 = await file.async('base64');
+      if (base64.length > 2800000) continue; // 单图约 2MB 上限，避免草稿过大
+      images.push('data:' + mime + ';base64,' + base64);
+    }
+    return images;
+  }
+
   async function parsePptx(file, ZipLib) {
     const JSZip = ZipLib || (typeof window !== 'undefined' ? window.JSZip : null);
     if (!JSZip) throw new Error('缺少 ZIP 解析库');
@@ -57,12 +93,16 @@
     for (let index = 0; index < names.length; index += 1) {
       const xml = await zip.files[names[index]].async('string');
       const paragraphs = parseSlideXml(xml);
-      if (!paragraphs.length) continue;
+      const slideNumber = Number(names[index].match(/slide(\d+)\.xml/)[1]);
+      const images = await readSlideImages(zip, slideNumber);
+      if (!paragraphs.length && !images.length) continue;
 
       slides.push({
-        layout: 'bullets',
-        title: paragraphs[0].slice(0, 60),
+        layout: paragraphs.length ? 'bullets' : 'image',
+        title: paragraphs.length ? paragraphs[0].slice(0, 60) : '图片页',
         bullets: paragraphs.slice(1),
+        images: images,
+        imageData: paragraphs.length ? null : (images[0] || null),
         notes: ''
       });
     }
