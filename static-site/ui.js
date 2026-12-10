@@ -3,7 +3,6 @@
   'use strict';
 
   const STORAGE_KEY = 'ai-ppt-studio-v2';
-  const themeNames = { midnight: '午夜蓝', paper: '纸张白', ocean: '深海青' };
   const layoutNames = {
     title: '封面', bullets: '要点', section: '章节', two_column: '对比',
     quote: '引用', table: '表格', kpi: '数据', image: '图片', closing: '收尾'
@@ -14,6 +13,9 @@
     topic: '',
     audience: '',
     theme: 'midnight',
+    paletteMode: 'auto',
+    customBg: '0B1020',
+    customAccent: '5B8CFF',
     style: 'soft',
     pages: 8,
     showPageNumbers: true,
@@ -115,6 +117,9 @@
       topic: state.topic,
       audience: state.audience,
       theme: state.theme,
+      paletteMode: state.paletteMode,
+      customBg: state.customBg,
+      customAccent: state.customAccent,
       style: state.style,
       pages: state.pages,
       showPageNumbers: state.showPageNumbers,
@@ -132,7 +137,8 @@
 
   function applyDraft(draft) {
     if (!draft) return;
-    ['projectName', 'topic', 'audience', 'theme', 'style', 'pages', 'showPageNumbers'].forEach(function (key) {
+    ['projectName', 'topic', 'audience', 'theme', 'paletteMode', 'customBg', 'customAccent',
+      'style', 'pages', 'showPageNumbers'].forEach(function (key) {
       if (draft[key] !== undefined) state[key] = draft[key];
     });
     if (Array.isArray(draft.outline)) state.outline = draft.outline;
@@ -275,11 +281,31 @@
 
   // ---------- 开始 ----------
 
-  function syncThemeChips() {
-    document.querySelectorAll('#theme-chips .chip').forEach(function (chip) {
-      chip.classList.toggle('active', chip.dataset.theme === state.theme);
+  function currentPalette() {
+    if (state.paletteMode === 'custom') {
+      return window.AIPptGenerator.buildCustomPalette(state.customBg, state.customAccent);
+    }
+    const typed = $('topic') ? $('topic').value.trim() : '';
+    return window.AIPptGenerator.buildAutoPalette(typed || state.topic);
+  }
+
+  function syncPalette() {
+    const custom = state.paletteMode === 'custom';
+    document.querySelectorAll('#palette-chips .chip').forEach(function (chip) {
+      chip.classList.toggle('active', chip.dataset.palette === state.paletteMode);
     });
-    $('set-theme').value = state.theme;
+    $('palette-auto').hidden = custom;
+    $('palette-custom').hidden = !custom;
+
+    const palette = currentPalette();
+    $('palette-label').textContent = '识别：' + (palette.label || '通用');
+    $('swatch-bg').style.background = '#' + palette.bg;
+    $('swatch-accent').style.background = '#' + palette.accent;
+
+    if (custom) {
+      $('palette-bg').value = '#' + String(state.customBg).toLowerCase();
+      $('palette-accent').value = '#' + String(state.customAccent).toLowerCase();
+    }
   }
 
   function makeOutline() {
@@ -295,11 +321,11 @@
     const config = {
       topic: state.topic,
       audience: state.audience,
-      slides: state.pages,
-      theme: state.theme
+      slides: state.pages
     };
     state.outline = window.AIPptGenerator.buildDeck(config);
     lastConfig = config;
+    syncPalette();
     persist();
     renderOutline();
     showView('outline');
@@ -316,7 +342,7 @@
     const hasOutline = state.outline.length > 0;
     empty.hidden = hasOutline;
     $('outline-meta').textContent = hasOutline
-      ? '共 ' + state.outline.length + ' 页 · ' + (themeNames[state.theme] || state.theme)
+      ? '共 ' + state.outline.length + ' 页 · 配色：' + (currentPalette().label || '自动')
       : '还没有大纲，先回「开始」写主题。';
 
     state.outline.forEach(function (slide, index) {
@@ -621,7 +647,7 @@
     const config = {
       topic: state.topic || $('topic').value.trim() || state.projectName,
       audience: state.audience,
-      theme: state.theme,
+      palette: currentPalette(),
       style: state.style,
       pages: state.pages,
       showPageNumbers: state.showPageNumbers,
@@ -646,7 +672,8 @@
         url: url,
         filename: filename,
         at: Date.now(),
-        blob: result.blob
+        blob: result.blob,
+        paletteLabel: currentPalette().label || '自动配色'
       };
       history.unshift(lastResult);
       saveNow(false);
@@ -695,7 +722,7 @@
     card.appendChild(el('h3', 'result-title', lastResult.title));
     const meta = el('div', 'result-meta');
     meta.appendChild(el('span', 'pill', lastResult.pages + ' 页'));
-    meta.appendChild(el('span', 'pill', themeNames[state.theme] || state.theme));
+    meta.appendChild(el('span', 'pill', lastResult.paletteLabel || '自动配色'));
     meta.appendChild(el('span', 'pill', formatTime(lastResult.at)));
     card.appendChild(meta);
 
@@ -744,30 +771,30 @@
   // ---------- 设置 ----------
 
   function fillSettings() {
-    $('set-theme').value = state.theme;
     $('set-style').value = state.style;
     $('set-pages').value = state.pages;
     $('set-pagenum').checked = state.showPageNumbers;
   }
 
   function saveSettings() {
-    state.theme = $('set-theme').value;
     state.style = $('set-style').value;
     const pages = Number($('set-pages').value) || 8;
     state.pages = Math.max(4, Math.min(pages, 20));
     state.showPageNumbers = $('set-pagenum').checked;
-    syncThemeChips();
+    syncPalette();
     persist();
     toast('设置已保存');
   }
 
   function resetSettings() {
-    state.theme = defaults.theme;
+    state.paletteMode = defaults.paletteMode;
+    state.customBg = defaults.customBg;
+    state.customAccent = defaults.customAccent;
     state.style = defaults.style;
     state.pages = defaults.pages;
     state.showPageNumbers = defaults.showPageNumbers;
     fillSettings();
-    syncThemeChips();
+    syncPalette();
     persist();
     toast('已恢复默认设置');
   }
@@ -794,12 +821,28 @@
     $('add-slide').addEventListener('click', addSlide);
     $('make-outline').addEventListener('click', makeOutline);
 
-    document.querySelectorAll('#theme-chips .chip').forEach(function (chip) {
+    document.querySelectorAll('#palette-chips .chip').forEach(function (chip) {
       chip.addEventListener('click', function () {
-        state.theme = chip.dataset.theme;
-        syncThemeChips();
+        state.paletteMode = chip.dataset.palette;
+        syncPalette();
         persist();
       });
+    });
+
+    $('palette-bg').addEventListener('input', function (event) {
+      state.customBg = event.target.value.replace('#', '').toUpperCase();
+      syncPalette();
+      persist();
+    });
+
+    $('palette-accent').addEventListener('input', function (event) {
+      state.customAccent = event.target.value.replace('#', '').toUpperCase();
+      syncPalette();
+      persist();
+    });
+
+    $('topic').addEventListener('input', function () {
+      if (state.paletteMode === 'auto') syncPalette();
     });
 
     document.querySelectorAll('.suggestions button').forEach(function (button) {
@@ -896,7 +939,7 @@
       toast('背景图片已清除');
     });
 
-    syncThemeChips();
+    syncPalette();
     fillSettings();
     syncBackground();
     renderOutline();

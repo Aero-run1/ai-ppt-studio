@@ -658,6 +658,75 @@
     }
   };
 
+  function hexToRgb(hex) {
+    const value = String(hex || '').replace('#', '').toUpperCase();
+    if (!/^[0-9A-F]{6}$/.test(value)) return [11, 16, 32];
+    return [parseInt(value.slice(0, 2), 16), parseInt(value.slice(2, 4), 16), parseInt(value.slice(4, 6), 16)];
+  }
+
+  function rgbToHex(rgb) {
+    return rgb.map(function (value) {
+      return Math.max(0, Math.min(255, Math.round(value))).toString(16).padStart(2, '0');
+    }).join('').toUpperCase();
+  }
+
+  function mixHex(first, second, ratio) {
+    const a = hexToRgb(first);
+    const b = hexToRgb(second);
+    return rgbToHex(a.map(function (value, index) { return value * (1 - ratio) + b[index] * ratio; }));
+  }
+
+  function relativeLuminance(hex) {
+    const channels = hexToRgb(hex).map(function (value) {
+      const c = value / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  }
+
+  /** 自定义配色：根据背景明暗自动挑可读的文字色。 */
+  function buildCustomPalette(bg, accent) {
+    const background = String(bg || '0B1020').replace('#', '').toUpperCase();
+    const highlight = String(accent || '5B8CFF').replace('#', '').toUpperCase();
+    const light = relativeLuminance(background) > 0.45;
+    return {
+      bg: background,
+      fg: light ? '1F2328' : 'F5F7FF',
+      muted: light ? '6B7280' : '9AA4C0',
+      accent: highlight,
+      accentSoft: mixHex(background, highlight, 0.18),
+      label: '自定义'
+    };
+  }
+
+  /** 自动配色：按主题关键词取色，例如足球→草坪绿。 */
+  function buildAutoPalette(topic) {
+    const decor = analyzeDecor(topic, '');
+    const accent = decor.accent || '5B8CFF';
+    return {
+      bg: mixHex('0B1020', accent, 0.10),
+      fg: 'F5F7FF',
+      muted: '9AA4C0',
+      accent: accent,
+      accentSoft: decor.soft || '1B2544',
+      label: decor.label || '通用'
+    };
+  }
+
+  function resolvePalette(config) {
+    const palette = config.palette;
+    if (palette && /^[0-9A-F]{6}$/i.test(palette.bg || '') && /^[0-9A-F]{6}$/i.test(palette.accent || '')) {
+      return {
+        bg: palette.bg,
+        fg: palette.fg || 'F5F7FF',
+        muted: palette.muted || '9AA4C0',
+        accent: palette.accent,
+        accentSoft: palette.accentSoft || palette.accent
+      };
+    }
+    return THEMES[config.theme] || THEMES.midnight;
+  }
+
   function drawMotif(pptx, slide, motif, accent) {
     const stroke = { color: accent, width: 1, transparency: 72 };
     const faint = { color: accent, transparency: 93 };
@@ -784,7 +853,7 @@
     pptx.author = 'AI PPT Studio';
     pptx.title = config.topic;
 
-    const theme = THEMES[config.theme] || THEMES.midnight;
+    const theme = resolvePalette(config);
     const slides = (config.outline && config.outline.length) ? config.outline : buildDeck(config);
 
     slides.forEach(function (spec, index) {
@@ -809,6 +878,8 @@
   return {
     buildDeck: buildDeck,
     analyzeDecor: analyzeDecor,
+    buildAutoPalette: buildAutoPalette,
+    buildCustomPalette: buildCustomPalette,
     createPresentation: createPresentation,
     generate: generate
   };

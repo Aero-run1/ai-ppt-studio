@@ -167,6 +167,10 @@
   }
   .bg-extra input[type="text"]:focus { border-color: var(--accent); }
   .bg-extra .meta { font-size: 12px; color: var(--muted); }
+  .swatch {
+    width: 18px; height: 18px; border-radius: 6px;
+    border: 1px solid var(--line); display: inline-block;
+  }
 
   .suggestions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }  .suggestions button {
     background: transparent; border: 1px dashed var(--line);
@@ -404,12 +408,26 @@
         <textarea id="topic" maxlength="120" placeholder="例如：新能源车充电网络规划，面向公司管理层，讲清现状、方案与投入"></textarea>
         <div class="composer-foot">
           <input id="audience" maxlength="40" placeholder="目标受众（可选）">
-          <div class="chips" id="theme-chips">
-            <button class="chip active" data-theme="midnight"><span class="dot" style="background:#5b8cff"></span>午夜蓝</button>
-            <button class="chip" data-theme="paper"><span class="dot" style="background:#c2410c"></span>纸张白</button>
-            <button class="chip" data-theme="ocean"><span class="dot" style="background:#2dd4bf"></span>深海青</button>
-          </div>
           <button class="send" id="make-outline" title="生成大纲">→</button>
+        </div>
+      </div>
+
+      <div class="bg-row">
+        <span class="bg-label">PPT 配色</span>
+        <div class="chips" id="palette-chips">
+          <button class="chip active" data-palette="auto" type="button">自动（跟随主题）</button>
+          <button class="chip" data-palette="custom" type="button">自定义</button>
+        </div>
+        <div class="bg-extra" id="palette-auto">
+          <span class="meta" id="palette-label">识别：通用</span>
+          <span class="swatch" id="swatch-bg"></span>
+          <span class="swatch" id="swatch-accent"></span>
+        </div>
+        <div class="bg-extra" id="palette-custom" hidden>
+          <span class="meta">背景</span>
+          <input type="color" id="palette-bg" value="#0b1020">
+          <span class="meta">强调</span>
+          <input type="color" id="palette-accent" value="#5b8cff">
         </div>
       </div>
 
@@ -566,15 +584,6 @@
           <h2>设置</h2>
           <div class="meta">影响下一次生成，不改已经生成的稿子。</div>
         </div>
-      </div>
-
-      <div class="field">
-        <label for="set-theme">默认主题</label>
-        <select id="set-theme">
-          <option value="midnight">午夜蓝</option>
-          <option value="paper">纸张白</option>
-          <option value="ocean">深海青</option>
-        </select>
       </div>
 
       <div class="field">
