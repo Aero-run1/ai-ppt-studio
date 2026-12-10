@@ -285,6 +285,7 @@
     padding: 14px 16px; color: var(--muted); font-size: 12px; line-height: 1.8;
     margin-top: 16px;
   }
+  .sep { border: 0; border-top: 1px solid var(--line); margin: 24px 0; }
 
   .dropzone {
     border: 1px dashed var(--line); border-radius: 14px;
@@ -519,12 +520,26 @@
       <div class="section-head">
         <div>
           <h2>AI配图</h2>
-          <div class="meta">AI 生图未接入；当前支持上传本地图片，插入到指定页。</div>
+          <div class="meta">按当前页主题做同主题美化：换配色、加装饰、补一条小贴士，不改原文案。</div>
         </div>
       </div>
 
       <div class="field">
-        <label>1. 选择图片</label>
+        <label>1. 选择要美化的页面</label>
+        <select id="beautify-target"></select>
+      </div>
+
+      <div class="chips">
+        <button class="btn primary" id="beautify-page">美化本页</button>
+        <button class="btn" id="beautify-all">美化全部内容页</button>
+        <button class="btn ghost" id="clear-beautify">清除美化</button>
+      </div>
+      <div class="note" id="beautify-note">会按页面关键词匹配主题，例如「足球」→ 草坪绿、黑白配色与球场线条。</div>
+
+      <hr class="sep">
+
+      <div class="field">
+        <label>2. 选择图片（可选，替换整页为配图）</label>
         <div class="dropzone" id="dropzone">点击选择图片，或把图片拖到这里</div>
         <input type="file" id="image-file" accept="image/*" hidden>
       </div>
@@ -535,13 +550,13 @@
       </div>
 
       <div class="field">
-        <label>2. 插入到哪一页</label>
+        <label>3. 插入到哪一页</label>
         <select id="image-target"></select>
       </div>
 
       <button class="btn primary" id="apply-image">插入到该页</button>
 
-      <div class="note">插入后该页会变成整页图片 + 标题覆盖，可在「每张思路」里继续改标题或换图。</div>
+      <div class="note">AI 生图服务未接入；美化使用本地主题配方，插入图片使用本地文件。</div>
     </section>
 
     <!-- 08 设置 -->

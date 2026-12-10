@@ -330,6 +330,9 @@
     const head = el('div', 'slide-card-head');
     head.appendChild(el('span', 'page-no', String(index + 1).padStart(2, '0')));
     head.appendChild(el('span', 'layout-tag', layoutNames[slide.layout] || slide.layout));
+    if (slide.decor) {
+      head.appendChild(el('span', 'layout-tag', '美化：' + slide.decor.label));
+    }
     head.appendChild(el('span', 'grow'));
 
     const up = el('button', 'icon-btn', '上');
@@ -473,29 +476,105 @@
     wrap.hidden = !pendingImage;
     if (pendingImage) $('image-preview').src = pendingImage;
     fillImageTargets();
+
+    const index = Number($('beautify-target').value || 0);
+    const slide = state.outline[index];
+    if (slide && slide.decor) {
+      updateBeautifyNote('本页当前：' + slide.decor.label);
+    }
+  }
+
+  function updateBeautifyNote(text) {
+    $('beautify-note').textContent = text;
   }
 
   function fillImageTargets() {
     const select = $('image-target');
+    const beauty = $('beautify-target');
     select.replaceChildren();
+    beauty.replaceChildren();
+
     if (!state.outline.length) {
-      const option = document.createElement('option');
-      option.textContent = '先生成大纲，再选择页面';
-      option.value = '';
-      select.appendChild(option);
-      select.disabled = true;
+      [select, beauty].forEach(function (node) {
+        const option = document.createElement('option');
+        option.textContent = '先生成大纲，再选择页面';
+        option.value = '';
+        node.appendChild(option);
+        node.disabled = true;
+      });
       return;
     }
-    select.disabled = false;
+
     state.outline.forEach(function (slide, index) {
-      const option = document.createElement('option');
-      option.value = String(index);
-      option.textContent = '第 ' + (index + 1) + ' 页 · ' + (slide.title || layoutNames[slide.layout] || '未命名');
-      select.appendChild(option);
+      const label = '第 ' + (index + 1) + ' 页 · ' + (slide.title || layoutNames[slide.layout] || '未命名');
+      [select, beauty].forEach(function (node) {
+        const option = document.createElement('option');
+        option.value = String(index);
+        option.textContent = label;
+        node.appendChild(option);
+      });
     });
+
+    select.disabled = false;
+    beauty.disabled = false;
+
     if (typeof state.imageTarget === 'number' && state.imageTarget < state.outline.length) {
       select.value = String(state.imageTarget);
     }
+  }
+
+  function slideText(slide) {
+    const parts = [slide.title, slide.subtitle, slide.quote, slide.leftTitle, slide.rightTitle];
+    ['bullets', 'left', 'right', 'headers', 'table_headers'].forEach(function (key) {
+      (slide[key] || []).forEach(function (item) { parts.push(String(item)); });
+    });
+    (slide.rows || []).forEach(function (row) {
+      (row || []).forEach(function (cell) { parts.push(String(cell)); });
+    });
+    (slide.stats || []).forEach(function (item) {
+      (item || []).forEach(function (cell) { parts.push(String(cell)); });
+    });
+    return parts.filter(Boolean).join(' ');
+  }
+
+  function beautifyPage() {
+    if (!state.outline.length) { toast('先生成大纲'); return; }
+    const index = Number($('beautify-target').value);
+    const slide = state.outline[index];
+    if (!slide) return;
+
+    const decor = window.AIPptGenerator.analyzeDecor(slideText(slide), state.topic);
+    slide.decor = decor;
+    persist();
+    renderOutline();
+    updateBeautifyNote('已应用：' + decor.label + (decor.tip ? ' · 含小贴士与场景' : ' · 中性线条'));
+    toast('第 ' + (index + 1) + ' 页已美化：' + decor.label);
+  }
+
+  function beautifyAll() {
+    if (!state.outline.length) { toast('先生成大纲'); return; }
+    let count = 0;
+    state.outline.forEach(function (slide) {
+      if (['title', 'closing', 'image', 'section'].indexOf(slide.layout) !== -1) return;
+      if (slide.title === '目录') return;
+      slide.decor = window.AIPptGenerator.analyzeDecor(slideText(slide), state.topic);
+      count += 1;
+    });
+    persist();
+    renderOutline();
+    updateBeautifyNote('已美化 ' + count + ' 页内容页，可逐页再调整');
+    toast('已美化 ' + count + ' 页');
+  }
+
+  function clearBeautify() {
+    const index = Number($('beautify-target').value);
+    const slide = state.outline[index];
+    if (!slide) { toast('先选择页面'); return; }
+    delete slide.decor;
+    persist();
+    renderOutline();
+    updateBeautifyNote('已清除本页美化');
+    toast('已清除第 ' + (index + 1) + ' 页的美化');
   }
 
   function readImageFile(file) {
@@ -754,6 +833,9 @@
       fileInput.value = '';
     });
     $('apply-image').addEventListener('click', applyImage);
+    $('beautify-page').addEventListener('click', beautifyPage);
+    $('beautify-all').addEventListener('click', beautifyAll);
+    $('clear-beautify').addEventListener('click', clearBeautify);
 
     $('save-settings').addEventListener('click', saveSettings);
     $('reset-settings').addEventListener('click', resetSettings);

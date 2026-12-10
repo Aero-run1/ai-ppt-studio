@@ -56,8 +56,123 @@
     notes: '先念数字，再解释口径，避免听众自己猜。'
   };
 
-  const COLUMN_FILLERS = [
+  // 主题美化配方：只换配色与装饰，不改原文案
+  const DECOR_RECIPES = [
     {
+      label: '足球',
+      test: /足球|球赛|世界杯|射门|soccer|football/i,
+      motif: 'football',
+      accent: '2E7D32',
+      soft: '17351A',
+      tip: '赛前 15 分钟动态热身，能降低拉伤风险。',
+      scenario: '训练课 / 业余联赛 / 校园活动'
+    },
+    {
+      label: '篮球',
+      test: /篮球|nba|basketball|投篮/i,
+      motif: 'court',
+      accent: 'D97706',
+      soft: '3A2412',
+      tip: '落地时屈膝缓冲，减少踝关节压力。',
+      scenario: '校队训练 / 社区联赛 / 体育课'
+    },
+    {
+      label: '财务',
+      test: /财务|预算|营收|利润|投资|成本|finance/i,
+      motif: 'chart',
+      accent: 'B45309',
+      soft: '3A2A12',
+      tip: '先看现金流，再看利润，避免账面好看但周转吃紧。',
+      scenario: '预算评审 / 季度复盘 / 投资决策'
+    },
+    {
+      label: '技术',
+      test: /技术|算法|开发|系统|架构|\bAI\b|软件|tech/i,
+      motif: 'grid',
+      accent: '5B8CFF',
+      soft: '1B2544',
+      tip: '先跑通最小闭环，再扩展能力边界。',
+      scenario: '技术分享 / 方案评审 / 项目启动'
+    },
+    {
+      label: '健康',
+      test: /健康|医疗|运动|康复|health|medical/i,
+      motif: 'pulse',
+      accent: '0F8B7A',
+      soft: '0B3C3A',
+      tip: '先讲风险与适用人群，再讲方法，避免误导。',
+      scenario: '健康科普 / 患者沟通 / 康养课程'
+    },
+    {
+      label: '教育',
+      test: /教育|培训|课程|学习|教学|education/i,
+      motif: 'circle',
+      accent: 'B7791F',
+      soft: '33280F',
+      tip: '每页只讲一个知识点，留一道思考题。',
+      scenario: '课堂 / 企业培训 / 公开课'
+    },
+    {
+      label: '餐饮',
+      test: /美食|餐饮|菜|咖啡|food|coffee/i,
+      motif: 'circle',
+      accent: 'C2410C',
+      soft: '3A1512',
+      tip: '先讲食材与口感，再讲做法与搭配。',
+      scenario: '菜品介绍 / 门店培训 / 品牌故事'
+    },
+    {
+      label: '自然环保',
+      test: /自然|环保|绿色|环境|生态|nature|green/i,
+      motif: 'leaf',
+      accent: '3F7D3A',
+      soft: '17301A',
+      tip: '用数据说明变化，少用形容词。',
+      scenario: '环保项目 / 公益宣讲 / 可持续发展'
+    },
+    {
+      label: '音乐',
+      test: /音乐|乐器|演奏|music|song/i,
+      motif: 'wave',
+      accent: '8B5CF6',
+      soft: '2A163D',
+      tip: '先给节奏与情绪，再讲技术细节。',
+      scenario: '作品介绍 / 演出策划 / 音乐课'
+    }
+  ];
+
+  function analyzeDecor(text, fallbackText) {
+    const findRecipe = function (source) {
+      const value = String(source || '');
+      for (let index = 0; index < DECOR_RECIPES.length; index += 1) {
+        if (DECOR_RECIPES[index].test.test(value)) return DECOR_RECIPES[index];
+      }
+      return null;
+    };
+
+    const own = findRecipe(text);
+    if (own) {
+      return {
+        label: own.label, motif: own.motif,
+        accent: own.accent, soft: own.soft,
+        tip: own.tip, scenario: own.scenario
+      };
+    }
+
+    // 本页没有关键词时，跟随整份稿子的主题；但不重复贴士，避免每页一句
+    const inherited = findRecipe(fallbackText);
+    if (inherited) {
+      return {
+        label: inherited.label, motif: inherited.motif,
+        accent: inherited.accent, soft: inherited.soft,
+        tip: null, scenario: null
+      };
+    }
+
+    return { label: '中性线条', motif: 'grid', accent: null, soft: null, tip: null, scenario: null };
+  }
+
+  const COLUMN_FILLERS = [    {
       title: '短期与长期',
       leftTitle: '短期',
       left: ['先跑通生成闭环', '用离线模式验证结构', '收集真实反馈'],
@@ -543,6 +658,126 @@
     }
   };
 
+  function drawMotif(pptx, slide, motif, accent) {
+    const stroke = { color: accent, width: 1, transparency: 72 };
+    const faint = { color: accent, transparency: 93 };
+    const none = { color: accent, transparency: 100 };
+    const bar = function (x, y, w, h, transparency) {
+      slide.addShape(pptx.ShapeType.rect, {
+        x: x, y: y, w: w, h: h,
+        fill: { color: accent, transparency: transparency },
+        line: { color: accent, width: 0 }
+      });
+    };
+    const ring = function (x, y, size, opacity) {
+      slide.addShape(pptx.ShapeType.ellipse, {
+        x: x, y: y, w: size, h: size,
+        fill: none,
+        line: { color: accent, width: 1, transparency: opacity }
+      });
+    };
+
+    if (motif === 'football') {
+      for (let index = 0; index < 3; index += 1) bar(12.55 + index * 0.26, 0, 0.12, 7.5, 94);
+      ring(9.7, 1.9, 3.3, 82);
+      ring(10.5, 2.7, 1.7, 68);
+      // 黑白足球：白球 + 黑边 + 三个黑块
+      slide.addShape(pptx.ShapeType.ellipse, {
+        x: 11.2, y: 5.55, w: 0.62, h: 0.62,
+        fill: { color: 'FFFFFF', transparency: 6 },
+        line: { color: '141414', width: 1.5 }
+      });
+      [[0.2, 0.12], [0.34, 0.3], [0.18, 0.36]].forEach(function (dot) {
+        slide.addShape(pptx.ShapeType.ellipse, {
+          x: 11.2 + dot[0] * 0.62, y: 5.55 + dot[1] * 0.62,
+          w: 0.12, h: 0.12,
+          fill: { color: '141414', transparency: 0 },
+          line: { color: '141414', width: 0 }
+        });
+      });
+      return;
+    }
+
+    if (motif === 'court') {
+      ring(10.6, 4.2, 2.4, 78);
+      ring(9.8, 3.4, 4.0, 88);
+      return;
+    }
+
+    if (motif === 'chart') {
+      [0.9, 1.5, 1.1, 1.9, 1.4].forEach(function (height, index) {
+        bar(10.2 + index * 0.55, 6.2 - height, 0.36, height, 86);
+      });
+      return;
+    }
+
+    if (motif === 'pulse') {
+      [2.2, 1.3, 2.8, 1.7].forEach(function (width, index) {
+        bar(13.1 - width, 2.2 + index * 0.55, width, 0.05, 84);
+      });
+      return;
+    }
+
+    if (motif === 'circle') {
+      ring(10.1, 1.7, 2.9, 84);
+      ring(10.8, 2.4, 1.5, 72);
+      return;
+    }
+
+    if (motif === 'leaf') {
+      slide.addShape(pptx.ShapeType.ellipse, { x: 10.2, y: 4.6, w: 1.7, h: 1.0, fill: faint, line: none });
+      slide.addShape(pptx.ShapeType.ellipse, { x: 11.0, y: 4.0, w: 1.5, h: 0.9, fill: faint, line: none });
+      slide.addShape(pptx.ShapeType.ellipse, { x: 11.6, y: 4.9, w: 1.2, h: 0.8, fill: faint, line: none });
+      return;
+    }
+
+    if (motif === 'wave') {
+      [2.4, 3.0, 2.6].forEach(function (width, index) {
+        bar(13.1 - width, 2.4 + index * 0.6, width, 0.05, 84);
+      });
+      return;
+    }
+
+    for (let index = 0; index < 4; index += 1) {
+      slide.addShape(pptx.ShapeType.line, {
+        x: 10.4, y: 1.8 + index * 0.5, w: 2.4, h: 0,
+        line: { color: accent, width: 1, transparency: 88 }
+      });
+      slide.addShape(pptx.ShapeType.line, {
+        x: 10.9 + index * 0.5, y: 1.4, w: 0, h: 2.1,
+        line: { color: accent, width: 1, transparency: 88 }
+      });
+    }
+  }
+
+  /** 应用页面美化：只换强调色并加主题装饰，不改原文案。 */
+  function decorate(pptx, slide, spec, theme) {
+    const decor = spec.decor;
+    if (!decor) return theme;
+    const accent = decor.accent || theme.accent;
+    const palette = Object.assign({}, theme, {
+      accent: accent,
+      accentSoft: decor.soft || theme.accentSoft
+    });
+
+    drawMotif(pptx, slide, decor.motif || 'grid', accent);
+
+    const skip = ['title', 'section', 'closing', 'image'];
+    if (decor.tip && skip.indexOf(spec.layout) === -1) {
+      addText(slide, '小贴士：' + decor.tip, {
+        x: 6.2, y: 0.56, w: 6.23, h: 0.3,
+        fontSize: 10, color: accent, align: 'right'
+      });
+      if (decor.scenario) {
+        addText(slide, '适用场景：' + decor.scenario, {
+          x: 6.2, y: 0.84, w: 6.23, h: 0.28,
+          fontSize: 9, color: theme.muted, align: 'right'
+        });
+      }
+    }
+    return palette;
+  }
+
   function createPresentation(PptxGenJS, config) {
     const pptx = new PptxGenJS();
     pptx.layout = 'LAYOUT_WIDE';
@@ -555,9 +790,10 @@
     slides.forEach(function (spec, index) {
       const slide = pptx.addSlide();
       slide.background = { color: theme.bg };
+      const palette = decorate(pptx, slide, spec, theme);
       const render = RENDERERS[spec.layout] || RENDERERS.bullets;
-      render(pptx, slide, spec, theme, index + 1);
-      addFooter(pptx, slide, theme, index + 1, config.topic, index > 0, config);
+      render(pptx, slide, spec, palette, index + 1);
+      addFooter(pptx, slide, palette, index + 1, config.topic, index > 0, config);
       if (spec.notes) slide.addNotes(spec.notes);
     });
 
@@ -572,6 +808,7 @@
 
   return {
     buildDeck: buildDeck,
+    analyzeDecor: analyzeDecor,
     createPresentation: createPresentation,
     generate: generate
   };
