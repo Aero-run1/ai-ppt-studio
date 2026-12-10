@@ -586,6 +586,17 @@
     $('stage-add').disabled = textLocked();
   }
 
+  function autoSizeTextarea(area) {
+    if (!area) return;
+    area.style.height = 'auto';
+    const max = Math.round(window.innerHeight * 0.62);
+    area.style.height = Math.min(max, Math.max(180, area.scrollHeight + 2)) + 'px';
+  }
+
+  function autoSizePanelTextareas() {
+    document.querySelectorAll('#outline-panel textarea').forEach(autoSizeTextarea);
+  }
+
   function renderPanel(palette) {
     const panel = $('outline-panel');
     const slide = state.outline[currentSlideIndex];
@@ -672,6 +683,8 @@
       panel.appendChild(gallery);
       panel.appendChild(el('div', 'meta', '来自原 PPT 的配图，会随本页一起重新生成'));
     }
+
+    autoSizePanelTextareas();
   }
 
   function shiftSlide(delta) {
@@ -1457,6 +1470,11 @@
     $('make-outline').addEventListener('click', makeOutline);
 
     $('stage-canvas').addEventListener('click', function () { openCanvas(currentSlideIndex); });
+    $('stage-toggle-panel').addEventListener('click', function () {
+      const workspace = $('outline-workspace');
+      const collapsed = workspace.classList.toggle('panel-collapsed');
+      $('stage-toggle-panel').textContent = collapsed ? '展开思路' : '收起思路';
+    });
     $('stage-up').addEventListener('click', function () { shiftSlide(-1); });
     $('stage-down').addEventListener('click', function () { shiftSlide(1); });
     $('stage-delete').addEventListener('click', function () {
@@ -1474,13 +1492,14 @@
       renderOutline();
     });
 
-    $('outline-panel').addEventListener('input', function () {
+    $('outline-panel').addEventListener('input', function (event) {
       const slide = state.outline[currentSlideIndex];
       if (!slide) return;
       const palette = currentPalette();
       paintPreview($('stage-preview'), slide, palette);
       const active = document.querySelector('.thumb-item.active .slide-preview');
       if (active) paintPreview(active, slide, palette);
+      if (event.target && event.target.tagName === 'TEXTAREA') autoSizeTextarea(event.target);
     });
 
     $('import-pptx').addEventListener('click', function () { $('import-file').click(); });

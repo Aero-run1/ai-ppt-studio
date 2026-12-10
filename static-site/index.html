@@ -205,10 +205,12 @@
   body.outline-mode #view-outline > .policy { margin-left: 20px; margin-right: 20px; }
   .workspace {
     display: grid;
-    grid-template-columns: 210px minmax(0, 1fr) 420px;
+    grid-template-columns: 190px minmax(0, 1fr) 380px;
     gap: 14px;
     align-items: start;
   }
+  .workspace.panel-collapsed { grid-template-columns: 190px minmax(0, 1fr) 0; }
+  .workspace.panel-collapsed .outline-panel { display: none; }
   body.outline-mode .workspace { padding-right: 20px; }
   .thumb-rail {
     display: flex; flex-direction: column; gap: 10px;
@@ -237,9 +239,14 @@
     padding: 16px; background: var(--panel);
     max-height: calc(100vh - 150px); overflow-y: auto;
   }
-  .outline-panel textarea { min-height: 220px; }
+  .outline-panel .field textarea {
+    min-height: 200px;
+    resize: vertical;
+    overflow: hidden;
+  }
   @media (max-width: 1500px) {
-    .workspace { grid-template-columns: 180px minmax(0, 1fr) 360px; }
+    .workspace { grid-template-columns: 170px minmax(0, 1fr) 340px; }
+    .workspace.panel-collapsed { grid-template-columns: 170px minmax(0, 1fr) 0; }
   }
   @media (max-width: 1180px) {
     body.outline-mode .main { padding-left: 20px; }
@@ -623,6 +630,7 @@
             <div class="slide-preview" id="stage-preview"></div>
           </div>
           <div class="stage-actions">
+            <button class="btn" id="stage-toggle-panel">收起思路</button>
             <button class="btn" id="stage-canvas">画布编辑</button>
             <button class="btn" id="stage-up">上移</button>
             <button class="btn" id="stage-down">下移</button>
