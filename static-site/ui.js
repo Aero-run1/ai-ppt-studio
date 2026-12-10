@@ -21,7 +21,7 @@
     background: { type: 'theme', color: '0B1020', imageData: null, imageName: '' }
   };
 
-  const stored = readStore();
+  const stored = readLegacyStore();
   const state = Object.assign({}, defaults, stored);
   state.background = Object.assign({}, defaults.background, stored.background || {});
   if (state.background.type === 'image' && !state.background.imageData) {
@@ -35,9 +35,15 @@
 
   const $ = function (id) { return document.getElementById(id); };
 
-  // ---------- 存储 ----------
+  // ---------- 草稿存储（IndexedDB，可存图片与生成文件） ----------
 
-  function readStore() {
+  const DB_NAME = 'ai-ppt-studio';
+  const DB_STORE = 'drafts';
+  let dbPromise = null;
+  let saveTimer = null;
+  let restoredAt = null;
+
+  function readLegacyStore() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       return raw ? JSON.parse(raw) : {};
@@ -46,25 +52,131 @@
     }
   }
 
-  function persist() {
-    const payload = Object.assign({}, state);
-    payload.outline = state.outline.map(function (slide) {
-      const copy = Object.assign({}, slide);
-      delete copy.imageData;
-      return copy;
-    });
-    // 图片太大时退化为只保存模式与颜色
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    } catch (error) {
-      payload.background = Object.assign({}, state.background, { imageData: null });
+  function openDb() {
+    if (!('indexedDB' in window)) return Promise.resolve(null);
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise(function (resolve) {
+      let request;
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-      } catch (ignored) {
-        // 本地存储不可用也不影响本次使用
+        request = indexedDB.open(DB_NAME, 1);
+      } catch (error) {
+        resolve(null);
+        return;
       }
+      request.onupgradeneeded = function () {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE);
+      };
+      request.onsuccess = function () { resolve(request.result); };
+      request.onerror = function () { resolve(null); };
+      request.onblocked = function () { resolve(null); };
+    });
+    return dbPromise;
+  }
+
+  function writeDraft(draft) {
+    return openDb().then(function (db) {
+      if (!db) return false;
+      return new Promise(function (resolve) {
+        try {
+          const tx = db.transaction(DB_STORE, 'readwrite');
+          tx.objectStore(DB_STORE).put(draft, 'current');
+          tx.oncomplete = function () { resolve(true); };
+          tx.onerror = function () { resolve(false); };
+          tx.onabort = function () { resolve(false); };
+        } catch (error) {
+          resolve(false);
+        }
+      });
+    });
+  }
+
+  function readDraft() {
+    return openDb().then(function (db) {
+      if (!db) return null;
+      return new Promise(function (resolve) {
+        try {
+          const tx = db.transaction(DB_STORE, 'readonly');
+          const request = tx.objectStore(DB_STORE).get('current');
+          request.onsuccess = function () { resolve(request.result || null); };
+          request.onerror = function () { resolve(null); };
+        } catch (error) {
+          resolve(null);
+        }
+      });
+    });
+  }
+
+  function captureDraft() {
+    return {
+      version: 3,
+      savedAt: Date.now(),
+      projectName: state.projectName,
+      topic: state.topic,
+      audience: state.audience,
+      theme: state.theme,
+      style: state.style,
+      pages: state.pages,
+      showPageNumbers: state.showPageNumbers,
+      outline: state.outline,
+      background: state.background,
+      lastResult: lastResult && lastResult.blob ? {
+        title: lastResult.title,
+        pages: lastResult.pages,
+        filename: lastResult.filename,
+        at: lastResult.at,
+        blob: lastResult.blob
+      } : null
+    };
+  }
+
+  function applyDraft(draft) {
+    if (!draft) return;
+    ['projectName', 'topic', 'audience', 'theme', 'style', 'pages', 'showPageNumbers'].forEach(function (key) {
+      if (draft[key] !== undefined) state[key] = draft[key];
+    });
+    if (Array.isArray(draft.outline)) state.outline = draft.outline;
+    if (draft.background) state.background = Object.assign({}, defaults.background, draft.background);
+    if (state.background.type === 'image' && !state.background.imageData) state.background.type = 'theme';
+
+    if (draft.lastResult && draft.lastResult.blob) {
+      lastResult = {
+        title: draft.lastResult.title || '上次生成',
+        pages: draft.lastResult.pages || 0,
+        filename: draft.lastResult.filename || '演示稿.pptx',
+        at: draft.lastResult.at || Date.now(),
+        url: URL.createObjectURL(draft.lastResult.blob),
+        blob: draft.lastResult.blob
+      };
+      history.unshift(lastResult);
+    }
+    restoredAt = draft.savedAt || Date.now();
+  }
+
+  function setDraftStatus(text) {
+    const node = $('draft-status');
+    if (node) node.textContent = text;
+  }
+
+  async function saveNow(showTip) {
+    setDraftStatus('保存中…');
+    const ok = await writeDraft(captureDraft());
+    if (ok) {
+      setDraftStatus('已保存 ' + formatTime(Date.now()));
+      if (showTip) toast('草稿已保存');
+    } else {
+      setDraftStatus('保存失败');
+      if (showTip) toast('保存失败，浏览器可能禁用了本地存储');
     }
   }
+
+  function scheduleSave() {
+    setDraftStatus('有未保存修改');
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () { saveNow(false); }, 700);
+  }
+
+  function persist() { scheduleSave(); }
 
   // ---------- 通用 ----------
 
@@ -454,9 +566,11 @@
         pages: result.count,
         url: url,
         filename: filename,
-        at: Date.now()
+        at: Date.now(),
+        blob: result.blob
       };
       history.unshift(lastResult);
+      saveNow(false);
       toast('生成完成，可以下载');
     } catch (error) {
       console.error(error);
@@ -538,6 +652,14 @@
   function formatTime(timestamp) {
     const date = new Date(timestamp);
     return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function formatSavedAt(timestamp) {
+    const date = new Date(timestamp);
+    const now = new Date();
+    const time = date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    if (date.toDateString() === now.toDateString()) return time;
+    return (date.getMonth() + 1) + '/' + date.getDate() + ' ' + time;
   }
 
   // ---------- 设置 ----------
@@ -635,6 +757,7 @@
 
     $('save-settings').addEventListener('click', saveSettings);
     $('reset-settings').addEventListener('click', resetSettings);
+    $('save-draft').addEventListener('click', function () { saveNow(true); });
 
     document.querySelectorAll('#bg-chips .chip').forEach(function (chip) {
       chip.addEventListener('click', function () {
@@ -695,7 +818,42 @@
     fillSettings();
     syncBackground();
     renderOutline();
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') {
+        clearTimeout(saveTimer);
+        saveNow(false);
+      }
+    });
   }
 
-  bind();
+  async function init() {
+    let draft = null;
+    try {
+      draft = await readDraft();
+    } catch (error) {
+      draft = null;
+    }
+
+    if (draft) {
+      applyDraft(draft);
+    } else {
+      const legacy = readLegacyStore();
+      if (legacy && Array.isArray(legacy.outline) && legacy.outline.length) {
+        applyDraft(legacy);
+      }
+    }
+
+    bind();
+
+    if (restoredAt) {
+      setDraftStatus('已恢复 ' + formatSavedAt(restoredAt));
+      toast('已恢复 ' + formatSavedAt(restoredAt) + ' 保存的草稿');
+    } else {
+      setDraftStatus('未保存');
+    }
+    if (lastResult) renderDone();
+  }
+
+  init();
 })();

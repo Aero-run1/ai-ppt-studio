@@ -40,6 +40,7 @@ python -m unittest discover -s tests -v
 - 新流程：主题 → 逐页大纲（可逐页改标题与要点）→ 出片；侧栏 8 个入口均可操作
 - 当前未接入：Claude / GPT / Gemini、AI 生图、充值；AI配图支持本地上传并插入指定页
 - 界面背景：跟随主题 / 纯色 / 图片，只影响软件界面，不写入导出的 PPT
+- 草稿保存：编辑到一半点「保存草稿」，关掉浏览器后第二天打开自动恢复（含大纲、配图、上次生成的 PPT）
 - 改生成逻辑：`static-site/generator.js`；改页面：`static-site/index.html`；改交互：`static-site/ui.js`
 - 页面在浏览器内生成，内容不上传；生成引擎 PptxGenJS（MIT）
 

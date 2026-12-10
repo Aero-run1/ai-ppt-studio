@@ -60,6 +60,12 @@
     padding: 9px 10px; font-size: 13px; outline: none;
   }
   .project input:focus { border-color: var(--accent); }
+  .draft-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; margin-top: 8px;
+  }
+  .draft-bar span { font-size: 11px; color: var(--muted); }
+  .btn.tiny { padding: 5px 9px; font-size: 11px; border-radius: 7px; }
 
   .nav { display: flex; flex-direction: column; gap: 4px; }
   .nav button {
@@ -362,6 +368,10 @@
     <div class="project">
       <label for="project-name">名字</label>
       <input id="project-name" maxlength="40" value="未命名演示">
+      <div class="draft-bar">
+        <span id="draft-status">未保存</span>
+        <button class="btn tiny" id="save-draft" type="button">保存草稿</button>
+      </div>
     </div>
 
     <nav class="nav">
@@ -378,7 +388,7 @@
 
     <div class="sidebar-foot">
       本地运行 · 未接模型<br>
-      生成在浏览器内完成
+      草稿保存在本机浏览器
     </div>
   </aside>
 
