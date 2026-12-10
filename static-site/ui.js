@@ -20,12 +20,14 @@
     pages: 8,
     showPageNumbers: true,
     outline: [],
-    background: { type: 'theme', color: '0B1020', imageData: null, imageName: '' }
+    background: { type: 'theme', color: '0B1020', imageData: null, imageName: '' },
+    editPolicy: { textOnly: true, noNewImages: true }
   };
 
   const stored = readLegacyStore();
   const state = Object.assign({}, defaults, stored);
   state.background = Object.assign({}, defaults.background, stored.background || {});
+  state.editPolicy = Object.assign({}, defaults.editPolicy, stored.editPolicy || {});
   if (state.background.type === 'image' && !state.background.imageData) {
     state.background.type = 'theme';
   }
@@ -126,6 +128,7 @@
       showPageNumbers: state.showPageNumbers,
       outline: state.outline,
       background: state.background,
+      editPolicy: state.editPolicy,
       importedFile: importedFile ? { name: importedFile.name, blob: importedFile.blob } : null,
       lastResult: lastResult && lastResult.blob ? {
         title: lastResult.title,
@@ -145,6 +148,7 @@
     });
     if (Array.isArray(draft.outline)) state.outline = draft.outline;
     if (draft.background) state.background = Object.assign({}, defaults.background, draft.background);
+    if (draft.editPolicy) state.editPolicy = Object.assign({}, defaults.editPolicy, draft.editPolicy);
     if (state.background.type === 'image' && !state.background.imageData) state.background.type = 'theme';
 
     if (draft.importedFile && draft.importedFile.blob) {
@@ -357,6 +361,7 @@
         return;
       }
       state.outline = slides;
+      state.editPolicy = { textOnly: true, noNewImages: true };
       state.topic = file.name.replace(/\.pptx$/i, '').slice(0, 60);
       state.projectName = state.topic.slice(0, 24) || '导入的演示';
       importedFile = { name: file.name, blob: file };
@@ -385,6 +390,14 @@
 
   // ---------- 每张思路 ----------
 
+  function textLocked() {
+    return !!importedFile && !!state.editPolicy.textOnly;
+  }
+
+  function imageLocked() {
+    return !!importedFile && (!!state.editPolicy.noNewImages || !!state.editPolicy.textOnly);
+  }
+
   function renderOutline() {
     const list = $('outline-list');
     const empty = $('outline-empty');
@@ -396,6 +409,16 @@
       ? '共 ' + state.outline.length + ' 页 · 配色：' + (currentPalette().label || '自动')
       : '还没有大纲，先回「开始」写主题。';
     $('download-source').hidden = !importedFile;
+
+    const showPolicy = !!importedFile;
+    $('edit-policy').hidden = !showPolicy;
+    if (showPolicy) {
+      $('policy-text-only').checked = !!state.editPolicy.textOnly;
+      $('policy-no-images').checked = !!state.editPolicy.noNewImages;
+      $('add-slide').disabled = !!state.editPolicy.textOnly;
+    } else {
+      $('add-slide').disabled = false;
+    }
 
     state.outline.forEach(function (slide, index) {
       list.appendChild(buildSlideCard(slide, index));
@@ -427,6 +450,12 @@
       renderOutline();
     });
     head.append(up, down, remove);
+    if (textLocked()) {
+      [up, down, remove].forEach(function (button) {
+        button.disabled = true;
+        button.title = '已开启「只改文字」';
+      });
+    }
     card.appendChild(head);
 
     card.appendChild(textField('标题', slide.title || '', function (value) {
@@ -530,6 +559,10 @@
   }
 
   function addSlide() {
+    if (textLocked()) {
+      toast('已开启「只改文字」，先到修改边界里关闭');
+      return;
+    }
     const created = {
       layout: 'bullets',
       title: '新页面',
@@ -616,6 +649,7 @@
   }
 
   function beautifyPage() {
+    if (imageLocked()) { toast('修改边界已锁定配图与美化'); return; }
     if (!state.outline.length) { toast('先生成大纲'); return; }
     const index = Number($('beautify-target').value);
     const slide = state.outline[index];
@@ -630,6 +664,7 @@
   }
 
   function beautifyAll() {
+    if (imageLocked()) { toast('修改边界已锁定配图与美化'); return; }
     if (!state.outline.length) { toast('先生成大纲'); return; }
     let count = 0;
     state.outline.forEach(function (slide) {
@@ -671,6 +706,7 @@
   }
 
   function applyImage() {
+    if (imageLocked()) { toast('修改边界已锁定配图与美化'); return; }
     if (!pendingImage) { toast('先选择一张图片'); return; }
     if (!state.outline.length) { toast('先生成大纲'); return; }
     const index = Number($('image-target').value);
@@ -880,6 +916,19 @@
       importPptx(file);
     });
     $('download-source').addEventListener('click', downloadSource);
+
+    $('policy-text-only').addEventListener('change', function (event) {
+      state.editPolicy.textOnly = event.target.checked;
+      persist();
+      renderOutline();
+      toast(event.target.checked ? '已锁定页数与页面顺序' : '已允许增删页面');
+    });
+
+    $('policy-no-images').addEventListener('change', function (event) {
+      state.editPolicy.noNewImages = event.target.checked;
+      persist();
+      toast(event.target.checked ? '已锁定图片与装饰' : '已允许新增图片与装饰');
+    });
 
     document.querySelectorAll('#palette-chips .chip').forEach(function (chip) {
       chip.addEventListener('click', function () {

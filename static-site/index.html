@@ -223,6 +223,8 @@
     border-radius: 7px; width: 28px; height: 28px; cursor: pointer; font-size: 12px;
   }
   .icon-btn:hover { color: var(--fg); border-color: var(--accent); }
+  .icon-btn:disabled { opacity: .35; cursor: not-allowed; }
+  .icon-btn:disabled:hover { color: var(--muted); border-color: var(--line); }
 
   .field { margin-bottom: 10px; }
   .field:last-child { margin-bottom: 0; }
@@ -290,6 +292,18 @@
     margin-top: 16px;
   }
   .sep { border: 0; border-top: 1px solid var(--line); margin: 24px 0; }
+  .policy {
+    border: 1px solid var(--line); border-radius: 12px;
+    padding: 14px 16px; margin-bottom: 16px;
+    background: rgba(91,140,255,.05);
+  }
+  .policy-title { font-size: 13px; font-weight: 700; margin-bottom: 10px; }
+  .policy-item {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px; color: var(--fg); margin-bottom: 8px; cursor: pointer;
+  }
+  .policy-item input { width: auto; }
+  .policy .meta { font-size: 11px; color: var(--muted); line-height: 1.7; }
 
   .dropzone {
     border: 1px dashed var(--line); border-radius: 14px;
@@ -480,6 +494,12 @@
         </div>
       </div>
       <div id="outline-list" class="cards"></div>
+      <div class="policy" id="edit-policy" hidden>
+        <div class="policy-title">修改边界</div>
+        <label class="policy-item"><input type="checkbox" id="policy-text-only"> 只改文字：锁定页数与页面顺序</label>
+        <label class="policy-item"><input type="checkbox" id="policy-no-images"> 不新增、不替换图片与装饰</label>
+        <div class="meta">导入的稿子默认开启，防止 AI 自行改图或加图；需要重排时手动关闭。</div>
+      </div>
       <div id="outline-empty" class="empty">
         还没有大纲。回到「开始」，写一句主题并点箭头生成逐页大纲。
       </div>
@@ -582,7 +602,7 @@
 
       <button class="btn primary" id="apply-image">插入到该页</button>
 
-      <div class="note">AI 生图服务未接入；美化使用本地主题配方，插入图片使用本地文件。</div>
+      <div class="note">AI 生图服务未接入；美化使用本地主题配方，插入图片使用本地文件。导入的稿子开启「修改边界」时，这两项会被锁定。</div>
     </section>
 
     <!-- 08 设置 -->
