@@ -17,10 +17,16 @@
     style: 'soft',
     pages: 8,
     showPageNumbers: true,
-    outline: []
+    outline: [],
+    background: { type: 'theme', color: '0B1020', imageData: null, imageName: '' }
   };
 
-  const state = Object.assign({}, defaults, readStore());
+  const stored = readStore();
+  const state = Object.assign({}, defaults, stored);
+  state.background = Object.assign({}, defaults.background, stored.background || {});
+  if (state.background.type === 'image' && !state.background.imageData) {
+    state.background.type = 'theme';
+  }
   let lastConfig = null;
   let lastResult = null;
   const history = [];
@@ -46,6 +52,8 @@
       delete copy.imageData;
       return copy;
     });
+    // 图片数据太大，不写进本地存储；刷新后需要重新选择
+    payload.background = Object.assign({}, state.background, { imageData: null });
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch (error) {
@@ -86,6 +94,25 @@
   function filenameFor(name) {
     const safe = (name || '演示稿').replace(/[\\/:*?"<>|]/g, '').slice(0, 24) || '演示稿';
     return safe + '.pptx';
+  }
+
+  // ---------- 背景 ----------
+
+  function syncBackground() {
+    const background = state.background;
+    document.querySelectorAll('#bg-chips .chip').forEach(function (chip) {
+      chip.classList.toggle('active', chip.dataset.bg === background.type);
+    });
+    $('bg-color').hidden = background.type !== 'color';
+    $('bg-image').hidden = background.type !== 'image';
+
+    const color = background.color || '0B1020';
+    $('bg-color-input').value = '#' + color.toLowerCase();
+    $('bg-color-hex').value = color;
+    $('bg-image-name').textContent = background.imageData
+      ? (background.imageName || '已选择图片')
+      : '未选择图片';
+    $('bg-image-clear').hidden = !background.imageData;
   }
 
   // ---------- 开始 ----------
@@ -359,7 +386,8 @@
       style: state.style,
       pages: state.pages,
       showPageNumbers: state.showPageNumbers,
-      outline: state.outline
+      outline: state.outline,
+      background: state.background
     };
     try {
       const result = await window.AIPptGenerator.generate(window.PptxGenJS, config);
@@ -543,8 +571,64 @@
     $('save-settings').addEventListener('click', saveSettings);
     $('reset-settings').addEventListener('click', resetSettings);
 
+    document.querySelectorAll('#bg-chips .chip').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        state.background.type = chip.dataset.bg;
+        if (chip.dataset.bg === 'image' && !state.background.imageData) {
+          toast('再选一张图片才会生效');
+        }
+        syncBackground();
+        persist();
+      });
+    });
+
+    $('bg-color-input').addEventListener('input', function (event) {
+      state.background.color = event.target.value.replace('#', '').toUpperCase();
+      syncBackground();
+      persist();
+    });
+
+    $('bg-color-hex').addEventListener('input', function (event) {
+      const value = event.target.value.replace('#', '').toUpperCase();
+      if (/^[0-9A-F]{6}$/.test(value)) {
+        state.background.color = value;
+        $('bg-color-input').value = '#' + value.toLowerCase();
+        persist();
+      }
+    });
+
+    $('bg-image-pick').addEventListener('click', function () { $('bg-image-file').click(); });
+    $('bg-image-file').addEventListener('change', function (event) {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = '';
+      if (!file) return;
+      if (!/^image\//.test(file.type)) {
+        toast('请选择图片文件');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = function () {
+        state.background.imageData = String(reader.result);
+        state.background.imageName = file.name;
+        state.background.type = 'image';
+        syncBackground();
+        persist();
+        toast('背景图片已设置');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    $('bg-image-clear').addEventListener('click', function () {
+      state.background.imageData = null;
+      state.background.imageName = '';
+      syncBackground();
+      persist();
+      toast('背景图片已清除');
+    });
+
     syncThemeChips();
     fillSettings();
+    syncBackground();
     renderOutline();
   }
 

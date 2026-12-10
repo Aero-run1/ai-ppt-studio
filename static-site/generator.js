@@ -271,6 +271,65 @@
     return slides;
   }
 
+  // ---------- 背景与配色 ----------
+
+  function hexToRgb(hex) {
+    return [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
+  }
+
+  function toHex(rgb) {
+    return rgb.map(function (value) {
+      return Math.max(0, Math.min(255, Math.round(value))).toString(16).padStart(2, '0');
+    }).join('').toUpperCase();
+  }
+
+  function mix(base, other, ratio) {
+    const a = hexToRgb(base);
+    const b = hexToRgb(other);
+    return toHex(a.map(function (value, index) { return value * (1 - ratio) + b[index] * ratio; }));
+  }
+
+  function luminance(hex) {
+    const channels = hexToRgb(hex).map(function (value) {
+      const c = value / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  }
+
+  function contrast(first, second) {
+    const a = luminance(first);
+    const b = luminance(second);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  }
+
+  /** 根据背景设置解析最终配色；纯色背景会自动挑可读的文字与强调色。 */
+  function resolveTheme(config) {
+    const base = THEMES[config.theme] || THEMES.midnight;
+    const background = config.background || { type: 'theme' };
+
+    if (background.type === 'color') {
+      const color = String(background.color || '').replace('#', '').toUpperCase();
+      if (/^[0-9A-F]{6}$/.test(color)) {
+        const light = luminance(color) > 0.45;
+        const fg = light ? '1F2328' : 'F5F7FF';
+        const muted = light ? '6B7280' : '9AA4C0';
+        let accent = base.accent;
+        if (contrast(accent, color) < 3) accent = light ? 'C2410C' : '5B8CFF';
+        return {
+          theme: { bg: color, fg: fg, muted: muted, accent: accent, accentSoft: mix(color, accent, 0.18) },
+          image: null
+        };
+      }
+    }
+
+    if (background.type === 'image' && background.imageData) {
+      return { theme: base, image: background.imageData };
+    }
+
+    return { theme: base, image: null };
+  }
+
   // ---------- 绘制 ----------
 
   function addRect(pptx, slide, x, y, w, h, color) {
@@ -549,12 +608,26 @@
     pptx.author = 'AI PPT Studio';
     pptx.title = config.topic;
 
-    const theme = THEMES[config.theme] || THEMES.midnight;
+    const resolved = resolveTheme(config);
+    const theme = resolved.theme;
+    const backgroundImage = resolved.image;
     const slides = (config.outline && config.outline.length) ? config.outline : buildDeck(config);
 
     slides.forEach(function (spec, index) {
       const slide = pptx.addSlide();
       slide.background = { color: theme.bg };
+      if (backgroundImage) {
+        slide.addImage({
+          data: backgroundImage, x: 0, y: 0, w: 13.333, h: 7.5,
+          sizing: { type: 'cover', w: 13.333, h: 7.5 }
+        });
+        // 压一层半透明底色，保证文字在任何图片上都可读
+        slide.addShape(pptx.ShapeType.rect, {
+          x: 0, y: 0, w: 13.333, h: 7.5,
+          fill: { color: theme.bg, transparency: 40 },
+          line: { color: theme.bg, width: 0 }
+        });
+      }
       const render = RENDERERS[spec.layout] || RENDERERS.bullets;
       render(pptx, slide, spec, theme, index + 1);
       addFooter(pptx, slide, theme, index + 1, config.topic, index > 0, config);

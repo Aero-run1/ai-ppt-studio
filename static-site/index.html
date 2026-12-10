@@ -141,8 +141,28 @@
   .chip .dot { width: 9px; height: 9px; border-radius: 50%; }
   .chip.active { border-color: var(--accent); color: var(--fg); }
 
-  .suggestions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
-  .suggestions button {
+  .bg-row {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    margin-top: 18px;
+  }
+  .bg-label { font-size: 12px; color: var(--muted); }
+  .bg-extra { display: flex; align-items: center; gap: 10px; }
+  .bg-extra[hidden] { display: none; }
+  .bg-extra input[type="color"] {
+    width: 42px; height: 34px; padding: 0;
+    border: 1px solid var(--line); border-radius: 8px;
+    background: var(--panel-2); cursor: pointer;
+  }
+  .bg-extra input[type="text"] {
+    width: 100px; background: var(--panel-2); color: var(--fg);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 10px; font-size: 12px; outline: none;
+    font-family: ui-monospace, Consolas, monospace;
+  }
+  .bg-extra input[type="text"]:focus { border-color: var(--accent); }
+  .bg-extra .meta { font-size: 12px; color: var(--muted); }
+
+  .suggestions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }  .suggestions button {
     background: transparent; border: 1px dashed var(--line);
     color: var(--muted); border-radius: 9px; padding: 8px 12px;
     font-size: 12px; cursor: pointer;
@@ -339,6 +359,25 @@
             <button class="chip" data-theme="ocean"><span class="dot" style="background:#2dd4bf"></span>深海青</button>
           </div>
           <button class="send" id="make-outline" title="生成大纲">→</button>
+        </div>
+      </div>
+
+      <div class="bg-row">
+        <span class="bg-label">背景</span>
+        <div class="chips" id="bg-chips">
+          <button class="chip active" data-bg="theme" type="button">跟随主题</button>
+          <button class="chip" data-bg="color" type="button">纯色</button>
+          <button class="chip" data-bg="image" type="button">图片</button>
+        </div>
+        <div class="bg-extra" id="bg-color" hidden>
+          <input type="color" id="bg-color-input" value="#0b1020">
+          <input type="text" id="bg-color-hex" value="0B1020" maxlength="7" spellcheck="false">
+        </div>
+        <div class="bg-extra" id="bg-image" hidden>
+          <button class="btn" id="bg-image-pick" type="button">选择图片</button>
+          <input type="file" id="bg-image-file" accept="image/*" hidden>
+          <span class="meta" id="bg-image-name">未选择图片</span>
+          <button class="btn ghost" id="bg-image-clear" type="button" hidden>清除</button>
         </div>
       </div>
 
