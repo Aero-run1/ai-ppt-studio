@@ -41,6 +41,7 @@
   let canvasIndex = null;
   let canvasElements = [];
   let canvasSelected = null;
+  let currentSlideIndex = 0;
 
   function refreshOutlineSoon() {
     clearTimeout(outlineRefreshTimer);
@@ -350,6 +351,7 @@
     };
     state.outline = window.AIPptGenerator.buildDeck(config);
     lastConfig = config;
+    currentSlideIndex = 0;
     syncPalette();
     persist();
     renderOutline();
@@ -373,6 +375,7 @@
       }
       state.outline = slides;
       state.editPolicy = { textOnly: true, noNewImages: true };
+      currentSlideIndex = 0;
       state.topic = file.name.replace(/\.pptx$/i, '').slice(0, 60);
       state.projectName = state.topic.slice(0, 24) || '导入的演示';
       importedFile = { name: file.name, blob: file };
@@ -410,12 +413,9 @@
   }
 
   function renderOutline() {
-    const list = $('outline-list');
-    const empty = $('outline-empty');
-    list.replaceChildren();
-
     const hasOutline = state.outline.length > 0;
-    empty.hidden = hasOutline;
+    $('outline-empty').hidden = hasOutline;
+    $('outline-workspace').hidden = !hasOutline;
     $('outline-meta').textContent = hasOutline
       ? '共 ' + state.outline.length + ' 页 · 配色：' + (currentPalette().label || '自动')
       : '还没有大纲，先回「开始」写主题。';
@@ -426,16 +426,149 @@
     if (showPolicy) {
       $('policy-text-only').checked = !!state.editPolicy.textOnly;
       $('policy-no-images').checked = !!state.editPolicy.noNewImages;
-      $('add-slide').disabled = !!state.editPolicy.textOnly;
-    } else {
-      $('add-slide').disabled = false;
     }
 
+    if (!hasOutline) {
+      $('thumb-rail').replaceChildren();
+      $('stage-preview').replaceChildren();
+      $('outline-panel').replaceChildren();
+      return;
+    }
+
+    if (currentSlideIndex >= state.outline.length) currentSlideIndex = state.outline.length - 1;
+    if (currentSlideIndex < 0) currentSlideIndex = 0;
+
     const palette = currentPalette();
-    state.outline.forEach(function (slide, index) {
-      list.appendChild(buildSlideCard(slide, index, palette));
-    });
+    renderThumbs(palette);
+    renderStage(palette);
+    renderPanel(palette);
     fillImageTargets();
+  }
+
+  function renderThumbs(palette) {
+    const rail = $('thumb-rail');
+    rail.replaceChildren();
+    state.outline.forEach(function (slide, index) {
+      const item = el('div', 'thumb-item' + (index === currentSlideIndex ? ' active' : ''));
+      item.appendChild(el('div', 'thumb-no', String(index + 1).padStart(2, '0')));
+      const canvas = el('div', 'slide-preview');
+      paintPreview(canvas, slide, palette);
+      item.appendChild(canvas);
+      item.addEventListener('click', function () {
+        currentSlideIndex = index;
+        renderOutline();
+      });
+      rail.appendChild(item);
+    });
+  }
+
+  function renderStage(palette) {
+    const slide = state.outline[currentSlideIndex];
+    paintPreview($('stage-preview'), slide, palette);
+    $('stage-up').disabled = textLocked() || currentSlideIndex === 0;
+    $('stage-down').disabled = textLocked() || currentSlideIndex === state.outline.length - 1;
+    $('stage-delete').disabled = textLocked();
+    $('stage-add').disabled = textLocked();
+  }
+
+  function renderPanel(palette) {
+    const panel = $('outline-panel');
+    const slide = state.outline[currentSlideIndex];
+    panel.replaceChildren();
+
+    const head = el('div', 'slide-card-head');
+    head.appendChild(el('span', 'page-no', String(currentSlideIndex + 1).padStart(2, '0')));
+    head.appendChild(el('span', 'layout-tag', layoutNames[slide.layout] || slide.layout));
+    if (slide.decor) head.appendChild(el('span', 'layout-tag', '美化：' + slide.decor.label));
+    if (slide.canvas && slide.canvas.length) head.appendChild(el('span', 'layout-tag', '画布'));
+    panel.appendChild(head);
+
+    panel.appendChild(textField('标题', slide.title || '', function (value) {
+      slide.title = value;
+      syncCanvasText(slide);
+      persist();
+    }));
+
+    if (slide.layout === 'bullets') {
+      panel.appendChild(areaField('要点（每行一条）', (slide.bullets || []).join('\n'), function (value) {
+        slide.bullets = value.split('\n').map(function (line) { return line.trim(); }).filter(Boolean);
+        syncCanvasText(slide);
+        persist();
+      }));
+    } else if (slide.layout === 'two_column') {
+      panel.appendChild(textField('左栏标题', slide.leftTitle || '', function (value) { slide.leftTitle = value; persist(); }));
+      panel.appendChild(areaField('左栏要点', (slide.left || []).join('\n'), function (value) {
+        slide.left = value.split('\n').map(function (line) { return line.trim(); }).filter(Boolean);
+        persist();
+      }));
+      panel.appendChild(textField('右栏标题', slide.rightTitle || '', function (value) { slide.rightTitle = value; persist(); }));
+      panel.appendChild(areaField('右栏要点', (slide.right || []).join('\n'), function (value) {
+        slide.right = value.split('\n').map(function (line) { return line.trim(); }).filter(Boolean);
+        persist();
+      }));
+    } else if (slide.layout === 'table') {
+      panel.appendChild(textField('表头（用 | 分隔）', (slide.headers || []).join(' | '), function (value) {
+        slide.headers = value.split('|').map(function (part) { return part.trim(); }).filter(Boolean);
+        persist();
+      }));
+      panel.appendChild(areaField('表格行（每行用 | 分隔）', (slide.rows || []).map(function (row) {
+        return row.join(' | ');
+      }).join('\n'), function (value) {
+        slide.rows = value.split('\n').map(function (line) {
+          return line.split('|').map(function (part) { return part.trim(); });
+        }).filter(function (row) { return row.length && row[0]; });
+        persist();
+      }));
+    } else if (slide.layout === 'kpi') {
+      panel.appendChild(areaField('数字（每行：数值 | 说明）', (slide.stats || []).map(function (item) {
+        return item.join(' | ');
+      }).join('\n'), function (value) {
+        slide.stats = value.split('\n').map(function (line) {
+          const parts = line.split('|');
+          return parts.length >= 2 ? [parts[0].trim(), parts[1].trim()] : null;
+        }).filter(Boolean);
+        persist();
+      }));
+      panel.appendChild(textField('补充说明', slide.subtitle || '', function (value) { slide.subtitle = value; persist(); }));
+    } else if (slide.layout === 'quote') {
+      panel.appendChild(areaField('引用内容', slide.quote || '', function (value) { slide.quote = value; persist(); }));
+      panel.appendChild(textField('出处', slide.quoteBy || '', function (value) { slide.quoteBy = value; persist(); }));
+    } else if (slide.layout === 'image') {
+      if (slide.imageData) {
+        const image = el('img', 'thumb');
+        image.src = slide.imageData;
+        image.alt = '页面配图';
+        panel.appendChild(image);
+      } else {
+        panel.appendChild(el('div', 'note', '这一页还没有配图，去「AI配图」上传或替换。'));
+      }
+    } else {
+      panel.appendChild(textField('副标题', slide.subtitle || '', function (value) { slide.subtitle = value; persist(); }));
+    }
+
+    if (slide.images && slide.images.length) {
+      const gallery = el('div', 'pv-gallery');
+      slide.images.slice(0, 2).forEach(function (source) {
+        const image = el('img', 'thumb');
+        image.src = source;
+        image.alt = '原 PPT 配图';
+        gallery.appendChild(image);
+      });
+      panel.appendChild(gallery);
+      panel.appendChild(el('div', 'meta', '来自原 PPT 的配图，会随本页一起重新生成'));
+    }
+  }
+
+  function shiftSlide(delta) {
+    if (textLocked()) return;
+    const target = currentSlideIndex + delta;
+    if (target < 0 || target >= state.outline.length) return;
+    const swap = state.outline[target];
+    state.outline[target] = state.outline[currentSlideIndex];
+    state.outline[currentSlideIndex] = swap;
+    currentSlideIndex = target;
+    persist();
+    renderOutline();
   }
 
   function syncCanvasText(slide) {
@@ -464,7 +597,7 @@
 
     const title = el('div', 'pv-title', slide.title || '');
     title.style.color = slide.layout === 'image' ? '#FFFFFF' : '#' + palette.fg;
-    title.style.fontSize = (slide.layout === 'title' || slide.layout === 'closing') ? '15px' : '11px';
+    title.style.fontSize = (slide.layout === 'title' || slide.layout === 'closing') ? '2.3em' : '1.7em';
     container.appendChild(title);
 
     if (['title', 'section', 'closing'].indexOf(slide.layout) !== -1 && slide.subtitle) {
@@ -674,7 +807,7 @@
   function addSlide() {
     if (textLocked()) {
       toast('已开启「只改文字」，先到修改边界里关闭');
-      return;
+      return null;
     }
     const created = {
       layout: 'bullets',
@@ -683,14 +816,17 @@
       notes: ''
     };
     const last = state.outline[state.outline.length - 1];
+    let insertAt;
     if (last && last.layout === 'closing') {
-      state.outline.splice(state.outline.length - 1, 0, created);
+      insertAt = state.outline.length - 1;
+      state.outline.splice(insertAt, 0, created);
     } else {
+      insertAt = state.outline.length;
       state.outline.push(created);
     }
     persist();
-    renderOutline();
     toast('已添加一页');
+    return insertAt;
   }
 
   // ---------- AI配图 ----------
@@ -1193,8 +1329,34 @@
     $('nav-generate').addEventListener('click', generate);
     $('nav-regenerate').addEventListener('click', regenerate);
     $('generate-from-outline').addEventListener('click', generate);
-    $('add-slide').addEventListener('click', addSlide);
     $('make-outline').addEventListener('click', makeOutline);
+
+    $('stage-canvas').addEventListener('click', function () { openCanvas(currentSlideIndex); });
+    $('stage-up').addEventListener('click', function () { shiftSlide(-1); });
+    $('stage-down').addEventListener('click', function () { shiftSlide(1); });
+    $('stage-delete').addEventListener('click', function () {
+      if (textLocked()) { toast('已开启「只改文字」'); return; }
+      state.outline.splice(currentSlideIndex, 1);
+      if (currentSlideIndex >= state.outline.length) {
+        currentSlideIndex = Math.max(0, state.outline.length - 1);
+      }
+      persist();
+      renderOutline();
+    });
+    $('stage-add').addEventListener('click', function () {
+      const index = addSlide();
+      if (typeof index === 'number') currentSlideIndex = index;
+      renderOutline();
+    });
+
+    $('outline-panel').addEventListener('input', function () {
+      const slide = state.outline[currentSlideIndex];
+      if (!slide) return;
+      const palette = currentPalette();
+      paintPreview($('stage-preview'), slide, palette);
+      const active = document.querySelector('.thumb-item.active .slide-preview');
+      if (active) paintPreview(active, slide, palette);
+    });
 
     $('import-pptx').addEventListener('click', function () { $('import-file').click(); });
     $('import-file').addEventListener('change', function (event) {
