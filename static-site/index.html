@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI PPT Studio · 在线生成可编辑 PPT</title>
+<meta name="description" content="输入主题，在浏览器内生成可编辑的 PowerPoint，无需登录。">
+<style>
+  :root {
+    --bg: #080c18;
+    --panel-2: #0c1326;
+    --line: #1e2a48;
+    --fg: #f2f5ff;
+    --muted: #8b96b4;
+    --accent: #5b8cff;
+    --accent-2: #2dd4bf;
+    --ok: #34d399;
+    --err: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--fg);
+    font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    background:
+      radial-gradient(900px 520px at 12% -10%, #16224a 0%, transparent 60%),
+      radial-gradient(700px 420px at 100% 0%, #0d3b3a 0%, transparent 55%),
+      var(--bg);
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 40px 24px 64px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; flex-wrap: wrap; }
+  .logo {
+    width: 34px; height: 34px; border-radius: 9px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  }
+  h1 { font-size: 24px; margin: 0; letter-spacing: .5px; }
+  .badge {
+    font-size: 12px; color: #c9d4f1; border: 1px solid rgba(91,140,255,.35);
+    background: rgba(91,140,255,.12); border-radius: 999px; padding: 4px 10px;
+  }
+  .sub { color: var(--muted); font-size: 14px; margin: 6px 0 28px; line-height: 1.8; }
+  .grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 22px; }
+  .card {
+    background: linear-gradient(180deg, rgba(22,32,60,.9), rgba(12,19,38,.92));
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: 0 18px 48px rgba(0,0,0,.35);
+  }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 8px; }
+  .field { margin-bottom: 18px; }
+  input, textarea, select {
+    width: 100%;
+    background: var(--panel-2);
+    color: var(--fg);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 15px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  input:focus, textarea:focus, select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(91,140,255,.18);
+  }
+  textarea { min-height: 92px; resize: vertical; line-height: 1.6; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .label-row { display: flex; align-items: center; justify-content: space-between; }
+  .ghost {
+    background: none; border: 0; color: var(--accent);
+    font-size: 12px; cursor: pointer; padding: 0; width: auto;
+  }
+  button.primary {
+    width: 100%;
+    border: 0;
+    border-radius: 11px;
+    padding: 14px 18px;
+    font-size: 16px;
+    font-weight: 600;
+    font-family: inherit;
+    color: #071022;
+    background: linear-gradient(135deg, var(--accent), #7aa2ff);
+    cursor: pointer;
+    transition: transform .12s, opacity .12s;
+  }
+  button.primary:hover { transform: translateY(-1px); }
+  button.primary:disabled { opacity: .55; cursor: wait; transform: none; }
+  .status { min-height: 22px; margin-top: 14px; font-size: 14px; color: var(--muted); }
+  .status.ok { color: var(--ok); }
+  .status.err { color: var(--err); }
+  .placeholder { color: var(--muted); font-size: 14px; line-height: 1.9; }
+  .result-title { font-size: 18px; font-weight: 700; margin: 2px 0 14px; word-break: break-all; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+  .chip {
+    font-size: 12px; color: #c9d4f1;
+    background: rgba(91,140,255,.12);
+    border: 1px solid rgba(91,140,255,.32);
+    border-radius: 999px; padding: 5px 11px;
+  }
+  .download {
+    display: inline-block;
+    text-decoration: none;
+    color: #071022;
+    background: linear-gradient(135deg, var(--accent-2), #6ee7ff);
+    padding: 12px 20px;
+    border-radius: 10px;
+    font-weight: 700;
+    font-size: 15px;
+  }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 14px; line-height: 1.8; }
+  .recent { margin-top: 22px; }
+  .recent h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 0 0 10px; }
+  .recent ul { list-style: none; margin: 0; padding: 0; }
+  .recent li { border-top: 1px solid var(--line); padding: 10px 0; font-size: 13px; }
+  .recent a { color: var(--accent); text-decoration: none; }
+  footer { margin-top: 26px; color: var(--muted); font-size: 12px; line-height: 1.8; }
+  @media (max-width: 860px) {
+    .grid { grid-template-columns: 1fr; }
+    .wrap { padding: 28px 16px 48px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo"></div>
+    <h1>AI PPT Studio</h1>
+    <span class="badge">公网版 · 纯浏览器生成</span>
+  </header>
+  <p class="sub">输入主题，直接生成可编辑的 PowerPoint。所有生成都在你的浏览器里完成，内容不会上传到服务器，发给谁都能打开。</p>
+
+  <div class="grid">
+    <section class="card">
+      <form id="form">
+        <div class="field">
+          <div class="label-row">
+            <label for="topic">演示主题</label>
+            <button class="ghost" id="fill-demo" type="button">填入示例</button>
+          </div>
+          <textarea id="topic" maxlength="120" placeholder="例如：新能源车充电网络规划"></textarea>
+        </div>
+        <div class="field">
+          <label for="audience">目标受众（可选）</label>
+          <input id="audience" maxlength="60" placeholder="例如：公司管理层、投资人或客户">
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="slides">页数</label>
+            <input id="slides" type="number" min="4" max="20" value="8">
+          </div>
+          <div class="field">
+            <label for="theme">视觉主题</label>
+            <select id="theme">
+              <option value="midnight">午夜蓝</option>
+              <option value="paper">纸张白</option>
+              <option value="ocean">深海青</option>
+            </select>
+          </div>
+        </div>
+        <button class="primary" id="submit" type="submit">生成演示稿</button>
+        <div class="status" id="status"></div>
+      </form>
+    </section>
+
+    <section class="card">
+      <div id="result">
+        <p class="placeholder">生成结果会显示在这里。<br>点左侧「生成演示稿」开始。</p>
+      </div>
+      <div class="recent" id="recent" hidden>
+        <h2>本次会话已生成</h2>
+        <ul id="recent-list"></ul>
+      </div>
+      <p class="hint">下载后可用 PowerPoint / WPS 直接打开，文字与表格都是可编辑对象。</p>
+    </section>
+  </div>
+
+  <footer>生成引擎：PptxGenJS（MIT License）。页面不收集任何数据，刷新后记录清空。</footer>
+</div>
+
+<script src="./vendor/pptxgen.bundle.js"></script>
+<script src="./generator.js"></script>
+<script src="./ui.js"></script>
+</body>
+</html>

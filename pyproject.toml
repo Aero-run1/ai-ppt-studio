@@ -1,0 +1,18 @@
+[project]
+name = "ai-ppt-studio"
+version = "0.1.0"
+description = "AI 自动化生成可编辑 PPTX 的最小可运行内核"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["python-pptx>=1.0.0"]
+
+[project.scripts]
+ai-ppt = "ai_ppt.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["ai_ppt*"]
