@@ -34,6 +34,7 @@
   let generating = false;
   const history = [];
   let pendingImage = null;
+  let importedFile = null;
 
   const $ = function (id) { return document.getElementById(id); };
 
@@ -125,6 +126,7 @@
       showPageNumbers: state.showPageNumbers,
       outline: state.outline,
       background: state.background,
+      importedFile: importedFile ? { name: importedFile.name, blob: importedFile.blob } : null,
       lastResult: lastResult && lastResult.blob ? {
         title: lastResult.title,
         pages: lastResult.pages,
@@ -144,6 +146,13 @@
     if (Array.isArray(draft.outline)) state.outline = draft.outline;
     if (draft.background) state.background = Object.assign({}, defaults.background, draft.background);
     if (state.background.type === 'image' && !state.background.imageData) state.background.type = 'theme';
+
+    if (draft.importedFile && draft.importedFile.blob) {
+      importedFile = {
+        name: draft.importedFile.name || '原文件.pptx',
+        blob: draft.importedFile.blob
+      };
+    }
 
     if (draft.lastResult && draft.lastResult.blob) {
       lastResult = {
@@ -333,6 +342,47 @@
     toast('大纲已生成，共 ' + state.outline.length + ' 页');
   }
 
+  // ---------- 导入已有 PPT ----------
+
+  async function importPptx(file) {
+    if (!file) return;
+    if (!/\.pptx$/i.test(file.name)) {
+      toast('请选择 .pptx 文件');
+      return;
+    }
+    try {
+      const slides = await window.AIPptImport.parsePptx(file, window.JSZip);
+      if (!slides.length) {
+        toast('没有读到文字，可能是纯图片或扫描版 PPT');
+        return;
+      }
+      state.outline = slides;
+      state.topic = file.name.replace(/\.pptx$/i, '').slice(0, 60);
+      state.projectName = state.topic.slice(0, 24) || '导入的演示';
+      importedFile = { name: file.name, blob: file };
+      $('project-name').value = state.projectName;
+      $('topic').value = state.topic;
+      syncPalette();
+      persist();
+      renderOutline();
+      showView('outline');
+      toast('已导入 ' + slides.length + ' 页，可逐页修改');
+    } catch (error) {
+      console.error(error);
+      toast('解析失败：' + (error && error.message ? error.message : '未知错误'));
+    }
+  }
+
+  function downloadSource() {
+    if (!importedFile) return;
+    const url = URL.createObjectURL(importedFile.blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = importedFile.name;
+    link.click();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+  }
+
   // ---------- 每张思路 ----------
 
   function renderOutline() {
@@ -345,6 +395,7 @@
     $('outline-meta').textContent = hasOutline
       ? '共 ' + state.outline.length + ' 页 · 配色：' + (currentPalette().label || '自动')
       : '还没有大纲，先回「开始」写主题。';
+    $('download-source').hidden = !importedFile;
 
     state.outline.forEach(function (slide, index) {
       list.appendChild(buildSlideCard(slide, index));
@@ -821,6 +872,14 @@
     $('generate-from-outline').addEventListener('click', generate);
     $('add-slide').addEventListener('click', addSlide);
     $('make-outline').addEventListener('click', makeOutline);
+
+    $('import-pptx').addEventListener('click', function () { $('import-file').click(); });
+    $('import-file').addEventListener('change', function (event) {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = '';
+      importPptx(file);
+    });
+    $('download-source').addEventListener('click', downloadSource);
 
     document.querySelectorAll('#palette-chips .chip').forEach(function (chip) {
       chip.addEventListener('click', function () {

@@ -402,7 +402,7 @@
     <section id="view-welcome" class="view">
       <div class="eyebrow">AI PPT STUDIO</div>
       <h1>想要生成怎样的 PPT？</h1>
-      <p class="lede">写一句主题，先生成逐页大纲；你可以逐页修改标题与要点，确认后再出片。所有内容都在本地生成，不会上传。</p>
+      <p class="lede">写一句主题，或导入已有 PPT 修改。先生成逐页大纲，你可以逐页改标题与要点，确认后再出片。所有内容都在本地处理，不会上传。</p>
 
       <div class="composer">
         <textarea id="topic" maxlength="120" placeholder="例如：新能源车充电网络规划，面向公司管理层，讲清现状、方案与投入"></textarea>
@@ -410,6 +410,13 @@
           <input id="audience" maxlength="40" placeholder="目标受众（可选）">
           <button class="send" id="make-outline" title="生成大纲">→</button>
         </div>
+      </div>
+
+      <div class="bg-row">
+        <span class="bg-label">已有 PPT</span>
+        <button class="btn" id="import-pptx" type="button">导入 .pptx 修改</button>
+        <input type="file" id="import-file" accept=".pptx" hidden>
+        <span class="meta">只提取文字并按当前配色重排，原版式不保留</span>
       </div>
 
       <div class="bg-row">
@@ -468,6 +475,7 @@
         </div>
         <div class="chips">
           <button class="btn" id="add-slide">添加一页</button>
+          <button class="btn ghost" id="download-source" hidden>原文件</button>
           <button class="btn primary" id="generate-from-outline">开始生成</button>
         </div>
       </div>
@@ -618,6 +626,7 @@
 
 <script src="./vendor/pptxgen.bundle.js"></script>
 <script src="./generator.js"></script>
+<script src="./pptx-import.js"></script>
 <script src="./ui.js"></script>
 </body>
 </html>

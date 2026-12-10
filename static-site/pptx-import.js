@@ -1,0 +1,73 @@
+/* PPTX 文本导入：从 .pptx 中提取每页文字，转成可编辑大纲 */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.AIPptImport = factory();
+  }
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  function decodeXml(text) {
+    return String(text)
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&amp;/g, '&');
+  }
+
+  function parseSlideXml(xml) {
+    const paragraphs = [];
+    const paragraphPattern = /<a:p(?:\s[^>]*)?>([\s\S]*?)<\/a:p>/g;
+    let match;
+
+    while ((match = paragraphPattern.exec(xml))) {
+      const runs = [];
+      const textPattern = /<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>/g;
+      let textMatch;
+      while ((textMatch = textPattern.exec(match[1]))) {
+        const value = decodeXml(textMatch[1]).replace(/\s+/g, ' ').trim();
+        if (value) runs.push(value);
+      }
+      if (runs.length) paragraphs.push(runs.join(''));
+    }
+
+    // 去掉项目符号前缀、纯页码、纯数字这类噪声
+    return paragraphs
+      .map(function (line) { return line.replace(/^[▸•·\-–]\s*/, '').trim(); })
+      .filter(function (line) {
+        return line && !/^\d{1,3}(\s*\/\s*\d{1,3})?$/.test(line);
+      });
+  }
+
+  async function parsePptx(file, ZipLib) {
+    const JSZip = ZipLib || (typeof window !== 'undefined' ? window.JSZip : null);
+    if (!JSZip) throw new Error('缺少 ZIP 解析库');
+
+    const zip = await JSZip.loadAsync(file);
+    const names = Object.keys(zip.files).filter(function (name) {
+      return /^ppt\/slides\/slide\d+\.xml$/.test(name);
+    });
+    names.sort(function (first, second) {
+      return Number(first.match(/slide(\d+)\.xml/)[1]) - Number(second.match(/slide(\d+)\.xml/)[1]);
+    });
+
+    const slides = [];
+    for (let index = 0; index < names.length; index += 1) {
+      const xml = await zip.files[names[index]].async('string');
+      const paragraphs = parseSlideXml(xml);
+      if (!paragraphs.length) continue;
+
+      slides.push({
+        layout: 'bullets',
+        title: paragraphs[0].slice(0, 60),
+        bullets: paragraphs.slice(1),
+        notes: ''
+      });
+    }
+    return slides;
+  }
+
+  return { parseSlideXml: parseSlideXml, parsePptx: parsePptx };
+});
