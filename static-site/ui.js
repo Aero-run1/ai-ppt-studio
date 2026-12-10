@@ -38,6 +38,7 @@
   let pendingImage = null;
   let importedFile = null;
   let outlineRefreshTimer = null;
+  let resizeTimer = null;
   let canvasIndex = null;
   let canvasElements = [];
   let canvasSelected = null;
@@ -589,12 +590,55 @@
   function autoSizeTextarea(area) {
     if (!area) return;
     area.style.height = 'auto';
-    const max = Math.round(window.innerHeight * 0.62);
-    area.style.height = Math.min(max, Math.max(180, area.scrollHeight + 2)) + 'px';
+    const max = Math.round(window.innerHeight * 0.68);
+    area.style.height = Math.min(max, Math.max(200, area.scrollHeight + 2)) + 'px';
   }
 
   function autoSizePanelTextareas() {
     document.querySelectorAll('#outline-panel textarea').forEach(autoSizeTextarea);
+  }
+
+  // ---------- 思路栏宽度：按当前页文字量自动决定 ----------
+
+  let measureCtx = null;
+
+  function textWidthPx(text) {
+    if (!measureCtx) {
+      measureCtx = document.createElement('canvas').getContext('2d');
+    }
+    measureCtx.font = '13px ' + (getComputedStyle(document.body).fontFamily || 'sans-serif');
+    return measureCtx.measureText(String(text || '')).width;
+  }
+
+  function panelLines(slide) {
+    const lines = [slide.title || ''];
+    ['bullets', 'left', 'right'].forEach(function (key) {
+      (slide[key] || []).forEach(function (line) { lines.push(line); });
+    });
+    (slide.rows || []).forEach(function (row) { lines.push(row.join(' | ')); });
+    (slide.stats || []).forEach(function (item) { lines.push(item.join(' | ')); });
+    if (slide.quote) lines.push(slide.quote);
+    if (slide.subtitle) lines.push(slide.subtitle);
+    return lines.filter(Boolean);
+  }
+
+  function fitPanelWidth() {
+    const workspace = $('outline-workspace');
+    const slide = state.outline[currentSlideIndex];
+    if (!workspace || !slide) return;
+    const lines = panelLines(slide);
+    let longest = 0;
+    let total = 0;
+    lines.forEach(function (line) {
+      longest = Math.max(longest, textWidthPx(line));
+      total += String(line).length;
+    });
+    // 单行越长越宽；整页文字越多再补一点，避免频繁折行
+    let content = Math.max(250, Math.min(520, longest + 34));
+    if (total > 320) content = Math.min(540, content + 50);
+    if (total > 700) content = Math.min(560, content + 50);
+    const limit = Math.max(300, window.innerWidth - 640);
+    workspace.style.setProperty('--panel-w', Math.round(Math.min(content + 34, limit)) + 'px');
   }
 
   function renderPanel(palette) {
@@ -685,6 +729,7 @@
     }
 
     autoSizePanelTextareas();
+    fitPanelWidth();
   }
 
   function shiftSlide(delta) {
@@ -1500,6 +1545,15 @@
       const active = document.querySelector('.thumb-item.active .slide-preview');
       if (active) paintPreview(active, slide, palette);
       if (event.target && event.target.tagName === 'TEXTAREA') autoSizeTextarea(event.target);
+      fitPanelWidth();
+    });
+
+    window.addEventListener('resize', function () {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () {
+        fitPanelWidth();
+        autoSizePanelTextareas();
+      }, 120);
     });
 
     $('import-pptx').addEventListener('click', function () { $('import-file').click(); });

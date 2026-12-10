@@ -509,11 +509,11 @@
       const picture = spec.images && spec.images[0];
       if (picture) {
         slide.addImage({
-          data: picture, x: 8.45, y: 2.15, w: 3.95, h: 3.95,
-          sizing: { type: 'cover', w: 3.95, h: 3.95 }
+          data: picture, x: 7.45, y: 1.85, w: 5.0, h: 4.85,
+          sizing: { type: 'cover', w: 5.0, h: 4.85 }
         });
       }
-      addBullets(slide, spec.bullets, 0.98, 2.30, picture ? 7.15 : 11.05, 4.2, theme, 20);
+      addBullets(slide, spec.bullets, 0.98, 2.30, picture ? 6.15 : 11.05, 4.2, theme, 20);
     },
 
     two_column: function (pptx, slide, spec, theme, page) {

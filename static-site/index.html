@@ -205,11 +205,11 @@
   body.outline-mode #view-outline > .policy { margin-left: 20px; margin-right: 20px; }
   .workspace {
     display: grid;
-    grid-template-columns: 190px minmax(0, 1fr) 380px;
-    gap: 14px;
+    grid-template-columns: 158px minmax(0, 1fr) var(--panel-w, 380px);
+    gap: 12px;
     align-items: start;
   }
-  .workspace.panel-collapsed { grid-template-columns: 190px minmax(0, 1fr) 0; }
+  .workspace.panel-collapsed { grid-template-columns: 158px minmax(0, 1fr) 0; }
   .workspace.panel-collapsed .outline-panel { display: none; }
   body.outline-mode .workspace { padding-right: 20px; }
   .thumb-rail {
@@ -230,14 +230,14 @@
   .stage-panel { min-width: 0; }
   .stage-frame {
     border: 1px solid var(--line); border-radius: 14px;
-    padding: 10px; background: rgba(10,16,32,.6);
+    padding: 8px; background: rgba(10,16,32,.6);
   }
-  #stage-preview { font-size: clamp(11px, 1.15vw, 18px); padding: 24px; }
+  #stage-preview { font-size: clamp(12px, 1.35vw, 23px); padding: 18px 20px; }
   .stage-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
   .outline-panel {
     border: 1px solid var(--line); border-radius: 14px;
     padding: 16px; background: var(--panel);
-    max-height: calc(100vh - 150px); overflow-y: auto;
+    min-width: 0; max-height: calc(100vh - 150px); overflow-y: auto;
   }
   .outline-panel .field textarea {
     min-height: 200px;
@@ -245,8 +245,8 @@
     overflow: hidden;
   }
   @media (max-width: 1500px) {
-    .workspace { grid-template-columns: 170px minmax(0, 1fr) 340px; }
-    .workspace.panel-collapsed { grid-template-columns: 170px minmax(0, 1fr) 0; }
+    .workspace { grid-template-columns: 148px minmax(0, 1fr) var(--panel-w, 330px); }
+    .workspace.panel-collapsed { grid-template-columns: 148px minmax(0, 1fr) 0; }
   }
   @media (max-width: 1180px) {
     body.outline-mode .main { padding-left: 20px; }
@@ -273,9 +273,9 @@
     position: relative;
   }
   .slide-preview .pv-image {
-    position: absolute; right: 10px; bottom: 10px;
-    width: 36%; height: 50%; object-fit: cover;
-    border-radius: 6px; opacity: .95;
+    position: absolute; right: 8px; bottom: 8px;
+    width: 42%; height: 62%; object-fit: cover;
+    border-radius: 8px; opacity: .97;
   }
   .pv-gallery { display: flex; gap: 8px; margin-top: 10px; }
   .pv-gallery .thumb { width: 120px; height: 68px; object-fit: cover; }
