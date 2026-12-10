@@ -3,182 +3,505 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI PPT Studio · 在线生成可编辑 PPT</title>
-<meta name="description" content="输入主题，在浏览器内生成可编辑的 PowerPoint，无需登录。">
+<title>AI PPT Studio</title>
 <style>
   :root {
-    --bg: #080c18;
-    --panel-2: #0c1326;
-    --line: #1e2a48;
-    --fg: #f2f5ff;
-    --muted: #8b96b4;
+    --bg: #070a12;
+    --panel: #0e1526;
+    --panel-2: #0a1020;
+    --line: #1b2742;
+    --fg: #eef2ff;
+    --muted: #8793b2;
     --accent: #5b8cff;
     --accent-2: #2dd4bf;
     --ok: #34d399;
     --err: #f87171;
+    --radius: 14px;
   }
   * { box-sizing: border-box; }
+  html, body { height: 100%; }
   body {
     margin: 0;
-    min-height: 100vh;
     color: var(--fg);
     font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
     background:
-      radial-gradient(900px 520px at 12% -10%, #16224a 0%, transparent 60%),
-      radial-gradient(700px 420px at 100% 0%, #0d3b3a 0%, transparent 55%),
+      radial-gradient(900px 500px at 10% -10%, #131f42 0%, transparent 60%),
+      radial-gradient(700px 420px at 100% 0%, #0b3230 0%, transparent 55%),
       var(--bg);
   }
-  .wrap { max-width: 1120px; margin: 0 auto; padding: 40px 24px 64px; }
-  header { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; flex-wrap: wrap; }
+  button { font-family: inherit; }
+
+  .app { display: grid; grid-template-columns: 252px 1fr; min-height: 100vh; }
+
+  /* ---------- 侧栏 ---------- */
+  .sidebar {
+    border-right: 1px solid var(--line);
+    background: rgba(10, 16, 32, .72);
+    padding: 22px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; }
   .logo {
-    width: 34px; height: 34px; border-radius: 9px;
+    width: 26px; height: 26px; border-radius: 8px;
     background: linear-gradient(135deg, var(--accent), var(--accent-2));
   }
-  h1 { font-size: 24px; margin: 0; letter-spacing: .5px; }
-  .badge {
-    font-size: 12px; color: #c9d4f1; border: 1px solid rgba(91,140,255,.35);
-    background: rgba(91,140,255,.12); border-radius: 999px; padding: 4px 10px;
+  .brand strong { font-size: 15px; letter-spacing: .3px; }
+
+  .project { padding: 0 8px; }
+  .project label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+  .project input {
+    width: 100%; background: var(--panel-2); color: var(--fg);
+    border: 1px solid var(--line); border-radius: 9px;
+    padding: 9px 10px; font-size: 13px; outline: none;
   }
-  .sub { color: var(--muted); font-size: 14px; margin: 6px 0 28px; line-height: 1.8; }
-  .grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 22px; }
-  .card {
-    background: linear-gradient(180deg, rgba(22,32,60,.9), rgba(12,19,38,.92));
+  .project input:focus { border-color: var(--accent); }
+
+  .nav { display: flex; flex-direction: column; gap: 4px; }
+  .nav button {
+    display: flex; align-items: center; gap: 10px;
+    width: 100%; padding: 9px 10px;
+    border: 0; border-radius: 10px;
+    background: transparent; color: var(--muted);
+    font-size: 13.5px; text-align: left; cursor: pointer;
+    transition: background .15s, color .15s;
+  }
+  .nav button:hover { background: rgba(91,140,255,.08); color: var(--fg); }
+  .nav button.active { background: rgba(91,140,255,.14); color: #fff; }
+  .nav .idx {
+    width: 22px; height: 22px; flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 6px; background: rgba(255,255,255,.05);
+    font-size: 10px; color: var(--muted); letter-spacing: .5px;
+  }
+  .nav button.active .idx { background: rgba(91,140,255,.3); color: #fff; }
+  .nav .spacer { height: 8px; }
+
+  .sidebar-foot {
+    margin-top: auto; padding: 10px 8px 0;
+    border-top: 1px solid var(--line);
+    font-size: 11px; color: var(--muted); line-height: 1.7;
+  }
+
+  /* ---------- 主区 ---------- */
+  .main { padding: 38px 44px 64px; }
+  .view { max-width: 1000px; margin: 0 auto; }
+  .view[hidden] { display: none; }
+
+  .eyebrow { font-size: 11px; letter-spacing: 2px; color: var(--accent); margin-bottom: 12px; }
+  h1 { font-size: 38px; line-height: 1.2; margin: 0 0 12px; letter-spacing: -.5px; }
+  h2 { font-size: 22px; margin: 0; }
+  .lede { color: var(--muted); font-size: 14px; line-height: 1.9; margin: 0 0 26px; max-width: 640px; }
+
+  .composer {
+    background: linear-gradient(180deg, rgba(20,30,56,.9), rgba(11,17,34,.92));
     border: 1px solid var(--line);
-    border-radius: 16px;
-    padding: 24px;
-    box-shadow: 0 18px 48px rgba(0,0,0,.35);
+    border-radius: 18px;
+    padding: 18px 18px 14px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.35);
   }
-  label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 8px; }
-  .field { margin-bottom: 18px; }
-  input, textarea, select {
-    width: 100%;
-    background: var(--panel-2);
-    color: var(--fg);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 12px 14px;
-    font-size: 15px;
-    font-family: inherit;
-    outline: none;
-    transition: border-color .15s, box-shadow .15s;
+  .composer textarea {
+    width: 100%; min-height: 96px; resize: vertical;
+    background: transparent; border: 0; outline: none;
+    color: var(--fg); font-size: 16px; line-height: 1.7; font-family: inherit;
   }
-  input:focus, textarea:focus, select:focus {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px rgba(91,140,255,.18);
+  .composer textarea::placeholder { color: #5c6886; }
+  .composer-foot {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    border-top: 1px solid var(--line); padding-top: 12px;
   }
-  textarea { min-height: 92px; resize: vertical; line-height: 1.6; }
-  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  .label-row { display: flex; align-items: center; justify-content: space-between; }
-  .ghost {
-    background: none; border: 0; color: var(--accent);
-    font-size: 12px; cursor: pointer; padding: 0; width: auto;
+  .composer-foot input {
+    flex: 1 1 200px; min-width: 160px;
+    background: var(--panel-2); border: 1px solid var(--line);
+    border-radius: 9px; color: var(--fg); padding: 9px 11px;
+    font-size: 13px; outline: none;
   }
-  button.primary {
-    width: 100%;
-    border: 0;
-    border-radius: 11px;
-    padding: 14px 18px;
-    font-size: 16px;
-    font-weight: 600;
-    font-family: inherit;
-    color: #071022;
+  .composer-foot input:focus { border-color: var(--accent); }
+  .send {
+    flex: none; width: 42px; height: 42px; border-radius: 12px;
+    border: 0; cursor: pointer; font-size: 18px; color: #061022;
     background: linear-gradient(135deg, var(--accent), #7aa2ff);
-    cursor: pointer;
-    transition: transform .12s, opacity .12s;
+    transition: transform .12s;
   }
-  button.primary:hover { transform: translateY(-1px); }
-  button.primary:disabled { opacity: .55; cursor: wait; transform: none; }
-  .status { min-height: 22px; margin-top: 14px; font-size: 14px; color: var(--muted); }
-  .status.ok { color: var(--ok); }
-  .status.err { color: var(--err); }
-  .placeholder { color: var(--muted); font-size: 14px; line-height: 1.9; }
-  .result-title { font-size: 18px; font-weight: 700; margin: 2px 0 14px; word-break: break-all; }
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+  .send:hover { transform: translateY(-1px); }
+  .send:disabled { opacity: .5; cursor: wait; }
+
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
   .chip {
-    font-size: 12px; color: #c9d4f1;
-    background: rgba(91,140,255,.12);
-    border: 1px solid rgba(91,140,255,.32);
-    border-radius: 999px; padding: 5px 11px;
+    display: inline-flex; align-items: center; gap: 7px;
+    border: 1px solid var(--line); background: var(--panel-2);
+    color: var(--muted); border-radius: 999px;
+    padding: 7px 12px; font-size: 12px; cursor: pointer;
+    transition: border-color .15s, color .15s;
+  }
+  .chip .dot { width: 9px; height: 9px; border-radius: 50%; }
+  .chip.active { border-color: var(--accent); color: var(--fg); }
+
+  .suggestions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
+  .suggestions button {
+    background: transparent; border: 1px dashed var(--line);
+    color: var(--muted); border-radius: 9px; padding: 8px 12px;
+    font-size: 12px; cursor: pointer;
+  }
+  .suggestions button:hover { color: var(--fg); border-color: var(--accent); }
+
+  .section-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; margin-bottom: 18px; flex-wrap: wrap;
+  }
+  .section-head .meta { color: var(--muted); font-size: 12px; }
+
+  .btn {
+    border: 1px solid var(--line); background: var(--panel-2);
+    color: var(--fg); border-radius: 9px; padding: 9px 14px;
+    font-size: 13px; cursor: pointer;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary {
+    border: 0; color: #061022; font-weight: 700;
+    background: linear-gradient(135deg, var(--accent), #7aa2ff);
+  }
+  .btn.ghost { background: transparent; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  .cards { display: flex; flex-direction: column; gap: 12px; }
+  .slide-card {
+    background: linear-gradient(180deg, rgba(18,27,50,.9), rgba(10,16,32,.9));
+    border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+  .slide-card-head {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+  }
+  .page-no {
+    width: 28px; height: 28px; flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 8px; background: rgba(91,140,255,.16);
+    color: var(--accent); font-size: 12px; font-weight: 700;
+  }
+  .layout-tag {
+    font-size: 11px; color: var(--muted);
+    border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px;
+  }
+  .slide-card-head .grow { flex: 1; }
+  .icon-btn {
+    border: 1px solid var(--line); background: transparent; color: var(--muted);
+    border-radius: 7px; width: 28px; height: 28px; cursor: pointer; font-size: 12px;
+  }
+  .icon-btn:hover { color: var(--fg); border-color: var(--accent); }
+
+  .field { margin-bottom: 10px; }
+  .field:last-child { margin-bottom: 0; }
+  .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 5px; }
+  .field input, .field textarea, .field select {
+    width: 100%; background: var(--panel-2); color: var(--fg);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 9px 10px; font-size: 13px; font-family: inherit; outline: none;
+  }
+  .field textarea { min-height: 64px; resize: vertical; line-height: 1.7; }
+  .field input:focus, .field textarea:focus, .field select:focus { border-color: var(--accent); }
+  .field .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  .thumb {
+    width: 100%; max-height: 150px; object-fit: cover;
+    border-radius: 10px; border: 1px solid var(--line); display: block;
+  }
+
+  .result-card {
+    background: linear-gradient(180deg, rgba(20,32,58,.95), rgba(10,16,32,.95));
+    border: 1px solid var(--line); border-radius: 18px;
+    padding: 26px; margin-bottom: 26px;
+  }
+  .result-title { font-size: 20px; font-weight: 700; margin: 0 0 12px; }
+  .result-meta { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+  .pill {
+    font-size: 12px; color: #c7d3f2;
+    background: rgba(91,140,255,.12); border: 1px solid rgba(91,140,255,.3);
+    border-radius: 999px; padding: 4px 10px;
   }
   .download {
-    display: inline-block;
-    text-decoration: none;
-    color: #071022;
+    display: inline-block; text-decoration: none; color: #061022;
     background: linear-gradient(135deg, var(--accent-2), #6ee7ff);
-    padding: 12px 20px;
-    border-radius: 10px;
-    font-weight: 700;
-    font-size: 15px;
+    padding: 11px 18px; border-radius: 10px; font-weight: 700; font-size: 14px;
   }
-  .hint { color: var(--muted); font-size: 12px; margin-top: 14px; line-height: 1.8; }
-  .recent { margin-top: 22px; }
-  .recent h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 0 0 10px; }
-  .recent ul { list-style: none; margin: 0; padding: 0; }
-  .recent li { border-top: 1px solid var(--line); padding: 10px 0; font-size: 13px; }
-  .recent a { color: var(--accent); text-decoration: none; }
-  footer { margin-top: 26px; color: var(--muted); font-size: 12px; line-height: 1.8; }
-  @media (max-width: 860px) {
-    .grid { grid-template-columns: 1fr; }
-    .wrap { padding: 28px 16px 48px; }
+
+  .list { display: flex; flex-direction: column; }
+  .list-item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 0; border-top: 1px solid var(--line); font-size: 13px;
+  }
+  .list-item:first-child { border-top: 0; }
+  .list-item .grow { flex: 1; min-width: 0; }
+  .list-item .sub { color: var(--muted); font-size: 11px; margin-top: 3px; }
+  .list-item a { color: var(--accent); text-decoration: none; }
+
+  .engine {
+    display: flex; align-items: center; gap: 14px;
+    border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px; margin-bottom: 10px; background: var(--panel);
+  }
+  .engine .grow { flex: 1; }
+  .engine h3 { margin: 0 0 4px; font-size: 15px; }
+  .engine p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+  .engine.off { opacity: .55; }
+  .status {
+    font-size: 11px; border-radius: 999px; padding: 3px 9px;
+    border: 1px solid var(--line); color: var(--muted);
+  }
+  .status.on { color: var(--ok); border-color: rgba(52,211,153,.4); background: rgba(52,211,153,.1); }
+
+  .note {
+    border: 1px dashed var(--line); border-radius: 12px;
+    padding: 14px 16px; color: var(--muted); font-size: 12px; line-height: 1.8;
+    margin-top: 16px;
+  }
+
+  .dropzone {
+    border: 1px dashed var(--line); border-radius: 14px;
+    padding: 28px; text-align: center; color: var(--muted);
+    font-size: 13px; cursor: pointer; transition: border-color .15s;
+  }
+  .dropzone:hover { border-color: var(--accent); }
+
+  .empty {
+    border: 1px dashed var(--line); border-radius: 14px;
+    padding: 40px 24px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.9;
+  }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%);
+    background: #16203a; border: 1px solid var(--line); color: var(--fg);
+    border-radius: 10px; padding: 11px 18px; font-size: 13px;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
+    z-index: 50;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(-4px); }
+
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; }
+    .sidebar { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+    .nav { flex-direction: row; flex-wrap: wrap; }
+    .nav button { width: auto; }
+    .main { padding: 26px 18px 48px; }
+    h1 { font-size: 28px; }
   }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div class="logo"></div>
-    <h1>AI PPT Studio</h1>
-    <span class="badge">公网版 · 纯浏览器生成</span>
-  </header>
-  <p class="sub">输入主题，直接生成可编辑的 PowerPoint。所有生成都在你的浏览器里完成，内容不会上传到服务器，发给谁都能打开。</p>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo"></div>
+      <strong>AI PPT Studio</strong>
+    </div>
 
-  <div class="grid">
-    <section class="card">
-      <form id="form">
-        <div class="field">
-          <div class="label-row">
-            <label for="topic">演示主题</label>
-            <button class="ghost" id="fill-demo" type="button">填入示例</button>
+    <div class="project">
+      <label for="project-name">名字</label>
+      <input id="project-name" maxlength="40" value="未命名演示">
+    </div>
+
+    <nav class="nav">
+      <button data-view="welcome" class="active"><span class="idx">01</span>开始</button>
+      <button data-view="model"><span class="idx">02</span>AI模型</button>
+      <button data-view="image"><span class="idx">03</span>AI配图</button>
+      <button data-view="outline"><span class="idx">04</span>每张思路</button>
+      <button id="nav-generate"><span class="idx">05</span>开始生成</button>
+      <button data-view="done"><span class="idx">06</span>AI完成</button>
+      <button id="nav-regenerate"><span class="idx">07</span>重新生成</button>
+      <div class="spacer"></div>
+      <button data-view="settings"><span class="idx">08</span>设置</button>
+    </nav>
+
+    <div class="sidebar-foot">
+      本地运行 · 未接模型<br>
+      生成在浏览器内完成
+    </div>
+  </aside>
+
+  <main class="main">
+    <!-- 01 开始 -->
+    <section id="view-welcome" class="view">
+      <div class="eyebrow">AI PPT STUDIO</div>
+      <h1>想要生成怎样的 PPT？</h1>
+      <p class="lede">写一句主题，先生成逐页大纲；你可以逐页修改标题与要点，确认后再出片。所有内容都在本地生成，不会上传。</p>
+
+      <div class="composer">
+        <textarea id="topic" maxlength="120" placeholder="例如：新能源车充电网络规划，面向公司管理层，讲清现状、方案与投入"></textarea>
+        <div class="composer-foot">
+          <input id="audience" maxlength="40" placeholder="目标受众（可选）">
+          <div class="chips" id="theme-chips">
+            <button class="chip active" data-theme="midnight"><span class="dot" style="background:#5b8cff"></span>午夜蓝</button>
+            <button class="chip" data-theme="paper"><span class="dot" style="background:#c2410c"></span>纸张白</button>
+            <button class="chip" data-theme="ocean"><span class="dot" style="background:#2dd4bf"></span>深海青</button>
           </div>
-          <textarea id="topic" maxlength="120" placeholder="例如：新能源车充电网络规划"></textarea>
+          <button class="send" id="make-outline" title="生成大纲">→</button>
         </div>
-        <div class="field">
-          <label for="audience">目标受众（可选）</label>
-          <input id="audience" maxlength="60" placeholder="例如：公司管理层、投资人或客户">
-        </div>
-        <div class="row">
-          <div class="field">
-            <label for="slides">页数</label>
-            <input id="slides" type="number" min="4" max="20" value="8">
-          </div>
-          <div class="field">
-            <label for="theme">视觉主题</label>
-            <select id="theme">
-              <option value="midnight">午夜蓝</option>
-              <option value="paper">纸张白</option>
-              <option value="ocean">深海青</option>
-            </select>
-          </div>
-        </div>
-        <button class="primary" id="submit" type="submit">生成演示稿</button>
-        <div class="status" id="status"></div>
-      </form>
+      </div>
+
+      <div class="suggestions">
+        <button data-topic="AI 自动化制作 PPT：从主题到成稿">AI 自动化制作 PPT</button>
+        <button data-topic="季度复盘：目标、差距与下一步">季度复盘</button>
+        <button data-topic="新能源车充电网络规划">充电网络规划</button>
+      </div>
+
+      <div class="note">下一步会先出现「每张思路」，你可以修改每一页的标题和要点，再点「开始生成」。</div>
     </section>
 
-    <section class="card">
-      <div id="result">
-        <p class="placeholder">生成结果会显示在这里。<br>点左侧「生成演示稿」开始。</p>
+    <!-- 04 每张思路 -->
+    <section id="view-outline" class="view" hidden>
+      <div class="section-head">
+        <div>
+          <h2>每张思路</h2>
+          <div class="meta" id="outline-meta">还没有大纲，先回「开始」写主题。</div>
+        </div>
+        <div class="chips">
+          <button class="btn" id="add-slide">添加一页</button>
+          <button class="btn primary" id="generate-from-outline">开始生成</button>
+        </div>
       </div>
-      <div class="recent" id="recent" hidden>
-        <h2>本次会话已生成</h2>
-        <ul id="recent-list"></ul>
+      <div id="outline-list" class="cards"></div>
+      <div id="outline-empty" class="empty">
+        还没有大纲。回到「开始」，写一句主题并点箭头生成逐页大纲。
       </div>
-      <p class="hint">下载后可用 PowerPoint / WPS 直接打开，文字与表格都是可编辑对象。</p>
     </section>
-  </div>
 
-  <footer>生成引擎：PptxGenJS（MIT License）。页面不收集任何数据，刷新后记录清空。</footer>
+    <!-- 06 AI完成 -->
+    <section id="view-done" class="view" hidden>
+      <div class="section-head">
+        <div>
+          <h2>AI完成</h2>
+          <div class="meta">本次会话生成的稿子，刷新页面后记录清空。</div>
+        </div>
+      </div>
+      <div id="last-result"></div>
+      <div id="history"></div>
+    </section>
+
+    <!-- 02 AI模型 -->
+    <section id="view-model" class="view" hidden>
+      <div class="section-head">
+        <div>
+          <h2>AI模型</h2>
+          <div class="meta">选择内容生成引擎。当前只启用内置模板引擎。</div>
+        </div>
+      </div>
+
+      <div class="engine">
+        <div class="grow">
+          <h3>内置模板引擎</h3>
+          <p>离线规则生成，结构化、可编辑，不依赖网络与 Key。</p>
+        </div>
+        <span class="status on">可用</span>
+      </div>
+
+      <div class="engine off">
+        <div class="grow">
+          <h3>Claude</h3>
+          <p>需要后端中转服务与 Anthropic API Key，当前未接入。</p>
+        </div>
+        <span class="status">未接入</span>
+      </div>
+
+      <div class="engine off">
+        <div class="grow">
+          <h3>GPT</h3>
+          <p>需要后端中转服务与 OpenAI API Key，当前未接入。</p>
+        </div>
+        <span class="status">未接入</span>
+      </div>
+
+      <div class="engine off">
+        <div class="grow">
+          <h3>Gemini</h3>
+          <p>需要后端中转服务与 Google API Key，当前未接入。</p>
+        </div>
+        <span class="status">未接入</span>
+      </div>
+
+      <div class="note">模型 Key 不能放在浏览器里。接入时需要先有一个后端中转服务，前端只调用你自己的接口。</div>
+    </section>
+
+    <!-- 03 AI配图 -->
+    <section id="view-image" class="view" hidden>
+      <div class="section-head">
+        <div>
+          <h2>AI配图</h2>
+          <div class="meta">AI 生图未接入；当前支持上传本地图片，插入到指定页。</div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>1. 选择图片</label>
+        <div class="dropzone" id="dropzone">点击选择图片，或把图片拖到这里</div>
+        <input type="file" id="image-file" accept="image/*" hidden>
+      </div>
+
+      <div class="field" id="preview-wrap" hidden>
+        <label>预览</label>
+        <img id="image-preview" class="thumb" alt="预览">
+      </div>
+
+      <div class="field">
+        <label>2. 插入到哪一页</label>
+        <select id="image-target"></select>
+      </div>
+
+      <button class="btn primary" id="apply-image">插入到该页</button>
+
+      <div class="note">插入后该页会变成整页图片 + 标题覆盖，可在「每张思路」里继续改标题或换图。</div>
+    </section>
+
+    <!-- 08 设置 -->
+    <section id="view-settings" class="view" hidden>
+      <div class="section-head">
+        <div>
+          <h2>设置</h2>
+          <div class="meta">影响下一次生成，不改已经生成的稿子。</div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="set-theme">默认主题</label>
+        <select id="set-theme">
+          <option value="midnight">午夜蓝</option>
+          <option value="paper">纸张白</option>
+          <option value="ocean">深海青</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="set-style">风格（影响页码与圆角）</label>
+        <select id="set-style">
+          <option value="sharp">直角紧凑</option>
+          <option value="soft" selected>柔和均衡</option>
+          <option value="rounded">圆润宽松</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="set-pages">默认页数（4–20）</label>
+        <input id="set-pages" type="number" min="4" max="20" value="8">
+      </div>
+
+      <div class="field">
+        <label><input type="checkbox" id="set-pagenum" checked style="width:auto;margin-right:8px">显示页码徽章</label>
+      </div>
+
+      <div class="chips">
+        <button class="btn primary" id="save-settings">保存设置</button>
+        <button class="btn ghost" id="reset-settings">恢复默认</button>
+      </div>
+
+      <div class="note">设置保存在本机浏览器，不会上传。模型与充值相关配置后续接入后端后再加。</div>
+    </section>
+  </main>
 </div>
+
+<div class="toast" id="toast"></div>
 
 <script src="./vendor/pptxgen.bundle.js"></script>
 <script src="./generator.js"></script>

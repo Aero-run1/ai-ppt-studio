@@ -311,15 +311,19 @@
     return sizes[2];
   }
 
-  function addPageBadge(pptx, slide, theme, page) {
+  function addPageBadge(pptx, slide, theme, page, style) {
     if (page <= 1) return;
     const size = 0.42;
     const x = 13.333 - 0.95 - size;
     const y = 7.5 - 0.66;
-    slide.addShape(pptx.ShapeType.ellipse, {
+    const shapeType = style === 'sharp'
+      ? pptx.ShapeType.rect
+      : style === 'rounded' ? pptx.ShapeType.roundRect : pptx.ShapeType.ellipse;
+    slide.addShape(shapeType, {
       x: x, y: y, w: size, h: size,
       fill: { color: theme.accent },
-      line: { color: theme.accent, width: 0 }
+      line: { color: theme.accent, width: 0 },
+      rectRadius: 0.12
     });
     addText(slide, String(page), {
       x: x, y: y, w: size, h: size,
@@ -327,7 +331,7 @@
     });
   }
 
-  function addFooter(pptx, slide, theme, page, deckTitle, showTitle) {
+  function addFooter(pptx, slide, theme, page, deckTitle, showTitle, config) {
     if (showTitle) {
       const title = deckTitle.length > 12 ? deckTitle.slice(0, 12) + '…' : deckTitle;
       addText(slide, title, {
@@ -335,7 +339,9 @@
         fontSize: 9, color: theme.muted, valign: 'mid'
       });
     }
-    addPageBadge(pptx, slide, theme, page);
+    if (!config || config.showPageNumbers !== false) {
+      addPageBadge(pptx, slide, theme, page, config ? config.style : 'soft');
+    }
   }
 
   const RENDERERS = {
@@ -494,6 +500,33 @@
       }
     },
 
+    image: function (pptx, slide, spec, theme) {
+      if (spec.imageData) {
+        slide.addImage({
+          data: spec.imageData, x: 0, y: 0, w: 13.333, h: 7.5,
+          sizing: { type: 'cover', w: 13.333, h: 7.5 }
+        });
+        slide.addShape(pptx.ShapeType.rect, {
+          x: 0, y: 5.15, w: 13.333, h: 2.35,
+          fill: { color: '000000', transparency: 45 },
+          line: { color: '000000', width: 0 }
+        });
+      }
+      if (spec.title) {
+        addText(slide, spec.title, {
+          x: 0.95, y: 5.55, w: 11.4, h: 0.9,
+          fontSize: fitSize(spec.title, [40, 34, 28], [16, 24]),
+          bold: true, color: 'FFFFFF'
+        });
+      }
+      if (spec.subtitle) {
+        addText(slide, spec.subtitle, {
+          x: 0.95, y: 6.45, w: 11.4, h: 0.4,
+          fontSize: 14, color: 'E5E9F5'
+        });
+      }
+    },
+
     closing: function (pptx, slide, spec, theme) {
       addText(slide, spec.title || '谢谢', {
         x: 0.95, y: 2.85, w: 11.43, h: 1.3,
@@ -517,14 +550,14 @@
     pptx.title = config.topic;
 
     const theme = THEMES[config.theme] || THEMES.midnight;
-    const slides = buildDeck(config);
+    const slides = (config.outline && config.outline.length) ? config.outline : buildDeck(config);
 
     slides.forEach(function (spec, index) {
       const slide = pptx.addSlide();
       slide.background = { color: theme.bg };
       const render = RENDERERS[spec.layout] || RENDERERS.bullets;
       render(pptx, slide, spec, theme, index + 1);
-      addFooter(pptx, slide, theme, index + 1, config.topic, index > 0);
+      addFooter(pptx, slide, theme, index + 1, config.topic, index > 0, config);
       if (spec.notes) slide.addNotes(spec.notes);
     });
 

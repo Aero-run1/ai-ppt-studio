@@ -1,98 +1,552 @@
-/* AI PPT Studio —— 页面交互（依赖 vendor/pptxgen.bundle.js 与 generator.js） */
+/* AI PPT Studio —— 侧栏 + 同页切换的交互逻辑 */
 (function () {
   'use strict';
 
-  const form = document.getElementById('form');
-  const submit = document.getElementById('submit');
-  const statusEl = document.getElementById('status');
-  const resultEl = document.getElementById('result');
-  const recentEl = document.getElementById('recent');
-  const recentList = document.getElementById('recent-list');
+  const STORAGE_KEY = 'ai-ppt-studio-v2';
   const themeNames = { midnight: '午夜蓝', paper: '纸张白', ocean: '深海青' };
+  const layoutNames = {
+    title: '封面', bullets: '要点', section: '章节', two_column: '对比',
+    quote: '引用', table: '表格', kpi: '数据', image: '图片', closing: '收尾'
+  };
 
-  function setStatus(text, kind) {
-    statusEl.textContent = text;
-    statusEl.className = 'status' + (kind ? ' ' + kind : '');
+  const defaults = {
+    projectName: '未命名演示',
+    topic: '',
+    audience: '',
+    theme: 'midnight',
+    style: 'soft',
+    pages: 8,
+    showPageNumbers: true,
+    outline: []
+  };
+
+  const state = Object.assign({}, defaults, readStore());
+  let lastConfig = null;
+  let lastResult = null;
+  const history = [];
+  let pendingImage = null;
+
+  const $ = function (id) { return document.getElementById(id); };
+
+  // ---------- 存储 ----------
+
+  function readStore() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch (error) {
+      return {};
+    }
   }
 
-  function filenameFor(topic) {
-    const safe = topic.replace(/[\\/:*?"<>|]/g, '').slice(0, 24) || '演示稿';
+  function persist() {
+    const payload = Object.assign({}, state);
+    payload.outline = state.outline.map(function (slide) {
+      const copy = Object.assign({}, slide);
+      delete copy.imageData;
+      return copy;
+    });
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch (error) {
+      // 本地存储满了也不影响本次使用
+    }
+  }
+
+  // ---------- 通用 ----------
+
+  function toast(message) {
+    const node = $('toast');
+    node.textContent = message;
+    node.classList.add('show');
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(function () { node.classList.remove('show'); }, 2200);
+  }
+
+  function showView(name) {
+    document.querySelectorAll('.view').forEach(function (view) {
+      view.hidden = view.id !== ('view-' + name);
+    });
+    document.querySelectorAll('.nav button[data-view]').forEach(function (button) {
+      button.classList.toggle('active', button.dataset.view === name);
+    });
+    if (name === 'outline') renderOutline();
+    if (name === 'done') renderDone();
+    if (name === 'settings') fillSettings();
+    if (name === 'image') renderImagePanel();
+  }
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function filenameFor(name) {
+    const safe = (name || '演示稿').replace(/[\\/:*?"<>|]/g, '').slice(0, 24) || '演示稿';
     return safe + '.pptx';
   }
 
-  function makeDownload(url, filename) {
-    const link = document.createElement('a');
-    link.className = 'download';
-    link.href = url;
-    link.download = filename;
-    link.textContent = '下载 PPTX';
-    return link;
-  }
+  // ---------- 开始 ----------
 
-  function renderResult(config, count, url, filename) {
-    const title = document.createElement('div');
-    title.className = 'result-title';
-    title.textContent = config.topic;
-
-    const chips = document.createElement('div');
-    chips.className = 'chips';
-    [count + ' 页', themeNames[config.theme] || config.theme, '浏览器内生成'].forEach(function (text) {
-      const chip = document.createElement('span');
-      chip.className = 'chip';
-      chip.textContent = text;
-      chips.appendChild(chip);
+  function syncThemeChips() {
+    document.querySelectorAll('#theme-chips .chip').forEach(function (chip) {
+      chip.classList.toggle('active', chip.dataset.theme === state.theme);
     });
-
-    resultEl.replaceChildren(title, chips, makeDownload(url, filename));
+    $('set-theme').value = state.theme;
   }
 
-  function addRecent(topic, count, url, filename) {
-    recentEl.hidden = false;
-    const li = document.createElement('li');
-    li.textContent = topic + ' · ' + count + ' 页 · ';
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    link.textContent = '下载';
-    li.appendChild(link);
-    recentList.prepend(li);
-  }
+  function makeOutline() {
+    const topic = $('topic').value.trim();
+    if (!topic) {
+      toast('先写一句主题');
+      $('topic').focus();
+      return;
+    }
+    state.topic = topic;
+    state.audience = $('audience').value.trim();
 
-  form.addEventListener('submit', async function (event) {
-    event.preventDefault();
     const config = {
-      topic: document.getElementById('topic').value.trim(),
-      audience: document.getElementById('audience').value.trim(),
-      slides: Number(document.getElementById('slides').value) || 8,
-      theme: document.getElementById('theme').value
+      topic: state.topic,
+      audience: state.audience,
+      slides: state.pages,
+      theme: state.theme
     };
-    if (!config.topic) {
-      setStatus('请先填写演示主题', 'err');
+    state.outline = window.AIPptGenerator.buildDeck(config);
+    lastConfig = config;
+    persist();
+    renderOutline();
+    showView('outline');
+    toast('大纲已生成，共 ' + state.outline.length + ' 页');
+  }
+
+  // ---------- 每张思路 ----------
+
+  function renderOutline() {
+    const list = $('outline-list');
+    const empty = $('outline-empty');
+    list.replaceChildren();
+
+    const hasOutline = state.outline.length > 0;
+    empty.hidden = hasOutline;
+    $('outline-meta').textContent = hasOutline
+      ? '共 ' + state.outline.length + ' 页 · ' + (themeNames[state.theme] || state.theme)
+      : '还没有大纲，先回「开始」写主题。';
+
+    state.outline.forEach(function (slide, index) {
+      list.appendChild(buildSlideCard(slide, index));
+    });
+    fillImageTargets();
+  }
+
+  function buildSlideCard(slide, index) {
+    const card = el('article', 'slide-card');
+    const head = el('div', 'slide-card-head');
+    head.appendChild(el('span', 'page-no', String(index + 1).padStart(2, '0')));
+    head.appendChild(el('span', 'layout-tag', layoutNames[slide.layout] || slide.layout));
+    head.appendChild(el('span', 'grow'));
+
+    const up = el('button', 'icon-btn', '上');
+    up.title = '上移';
+    up.addEventListener('click', function () { moveSlide(index, -1); });
+    const down = el('button', 'icon-btn', '下');
+    down.title = '下移';
+    down.addEventListener('click', function () { moveSlide(index, 1); });
+    const remove = el('button', 'icon-btn', '删');
+    remove.title = '删除本页';
+    remove.addEventListener('click', function () {
+      state.outline.splice(index, 1);
+      persist();
+      renderOutline();
+    });
+    head.append(up, down, remove);
+    card.appendChild(head);
+
+    card.appendChild(textField('标题', slide.title || '', function (value) {
+      slide.title = value;
+      persist();
+    }));
+
+    if (slide.layout === 'bullets') {
+      card.appendChild(areaField('要点（每行一条）', (slide.bullets || []).join('\n'), function (value) {
+        slide.bullets = value.split('\n').map(function (line) { return line.trim(); }).filter(Boolean);
+        persist();
+      }));
+    } else if (slide.layout === 'two_column') {
+      card.appendChild(textField('左栏标题', slide.leftTitle || '', function (value) { slide.leftTitle = value; persist(); }));
+      card.appendChild(areaField('左栏要点', (slide.left || []).join('\n'), function (value) {
+        slide.left = value.split('\n').map(function (line) { return line.trim(); }).filter(Boolean);
+        persist();
+      }));
+      card.appendChild(textField('右栏标题', slide.rightTitle || '', function (value) { slide.rightTitle = value; persist(); }));
+      card.appendChild(areaField('右栏要点', (slide.right || []).join('\n'), function (value) {
+        slide.right = value.split('\n').map(function (line) { return line.trim(); }).filter(Boolean);
+        persist();
+      }));
+    } else if (slide.layout === 'table') {
+      card.appendChild(textField('表头（用 | 分隔）', (slide.headers || []).join(' | '), function (value) {
+        slide.headers = value.split('|').map(function (part) { return part.trim(); }).filter(Boolean);
+        persist();
+      }));
+      card.appendChild(areaField('表格行（每行用 | 分隔）', (slide.rows || []).map(function (row) {
+        return row.join(' | ');
+      }).join('\n'), function (value) {
+        slide.rows = value.split('\n').map(function (line) {
+          return line.split('|').map(function (part) { return part.trim(); });
+        }).filter(function (row) { return row.length && row[0]; });
+        persist();
+      }));
+    } else if (slide.layout === 'kpi') {
+      card.appendChild(areaField('数字（每行：数值 | 说明）', (slide.stats || []).map(function (item) {
+        return item.join(' | ');
+      }).join('\n'), function (value) {
+        slide.stats = value.split('\n').map(function (line) {
+          const parts = line.split('|');
+          return parts.length >= 2 ? [parts[0].trim(), parts[1].trim()] : null;
+        }).filter(Boolean);
+        persist();
+      }));
+      card.appendChild(textField('补充说明', slide.subtitle || '', function (value) { slide.subtitle = value; persist(); }));
+    } else if (slide.layout === 'quote') {
+      card.appendChild(areaField('引用内容', slide.quote || '', function (value) { slide.quote = value; persist(); }));
+      card.appendChild(textField('出处', slide.quoteBy || '', function (value) { slide.quoteBy = value; persist(); }));
+    } else if (slide.layout === 'image') {
+      if (slide.imageData) {
+        const img = el('img', 'thumb');
+        img.src = slide.imageData;
+        img.alt = '页面配图';
+        card.appendChild(img);
+      } else {
+        card.appendChild(el('div', 'note', '这一页的图片只在本次会话有效，刷新后需要重新插入。'));
+      }
+      const replace = el('button', 'btn', '换一张图');
+      replace.addEventListener('click', function () {
+        state.imageTarget = index;
+        showView('image');
+      });
+      card.appendChild(replace);
+    } else {
+      card.appendChild(textField('副标题', slide.subtitle || '', function (value) { slide.subtitle = value; persist(); }));
+    }
+
+    return card;
+  }
+
+  function textField(label, value, onChange) {
+    const wrap = el('div', 'field');
+    wrap.appendChild(el('label', '', label));
+    const input = document.createElement('input');
+    input.value = value || '';
+    input.addEventListener('input', function () { onChange(input.value); });
+    wrap.appendChild(input);
+    return wrap;
+  }
+
+  function areaField(label, value, onChange) {
+    const wrap = el('div', 'field');
+    wrap.appendChild(el('label', '', label));
+    const area = document.createElement('textarea');
+    area.value = value || '';
+    area.addEventListener('input', function () { onChange(area.value); });
+    wrap.appendChild(area);
+    return wrap;
+  }
+
+  function moveSlide(index, delta) {
+    const target = index + delta;
+    if (target < 0 || target >= state.outline.length) return;
+    const current = state.outline[index];
+    state.outline[index] = state.outline[target];
+    state.outline[target] = current;
+    persist();
+    renderOutline();
+  }
+
+  function addSlide() {
+    const created = {
+      layout: 'bullets',
+      title: '新页面',
+      bullets: ['要点一', '要点二', '要点三'],
+      notes: ''
+    };
+    const last = state.outline[state.outline.length - 1];
+    if (last && last.layout === 'closing') {
+      state.outline.splice(state.outline.length - 1, 0, created);
+    } else {
+      state.outline.push(created);
+    }
+    persist();
+    renderOutline();
+    toast('已添加一页');
+  }
+
+  // ---------- AI配图 ----------
+
+  function renderImagePanel() {
+    const wrap = $('preview-wrap');
+    wrap.hidden = !pendingImage;
+    if (pendingImage) $('image-preview').src = pendingImage;
+    fillImageTargets();
+  }
+
+  function fillImageTargets() {
+    const select = $('image-target');
+    select.replaceChildren();
+    if (!state.outline.length) {
+      const option = document.createElement('option');
+      option.textContent = '先生成大纲，再选择页面';
+      option.value = '';
+      select.appendChild(option);
+      select.disabled = true;
+      return;
+    }
+    select.disabled = false;
+    state.outline.forEach(function (slide, index) {
+      const option = document.createElement('option');
+      option.value = String(index);
+      option.textContent = '第 ' + (index + 1) + ' 页 · ' + (slide.title || layoutNames[slide.layout] || '未命名');
+      select.appendChild(option);
+    });
+    if (typeof state.imageTarget === 'number' && state.imageTarget < state.outline.length) {
+      select.value = String(state.imageTarget);
+    }
+  }
+
+  function readImageFile(file) {
+    if (!file) return;
+    if (!/^image\//.test(file.type)) {
+      toast('请选择图片文件');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = function () {
+      pendingImage = String(reader.result);
+      renderImagePanel();
+      toast('图片已就绪');
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function applyImage() {
+    if (!pendingImage) { toast('先选择一张图片'); return; }
+    if (!state.outline.length) { toast('先生成大纲'); return; }
+    const index = Number($('image-target').value);
+    if (Number.isNaN(index) || !state.outline[index]) { toast('选择要插入的页面'); return; }
+
+    const slide = state.outline[index];
+    slide.layout = 'image';
+    slide.imageData = pendingImage;
+    if (!slide.title) slide.title = '配图页';
+    persist();
+    renderOutline();
+    showView('outline');
+    toast('已插入到第 ' + (index + 1) + ' 页');
+  }
+
+  // ---------- 生成 ----------
+
+  async function generate() {
+    if (!state.outline.length) {
+      toast('还没有大纲，先生成大纲');
+      showView('welcome');
+      return;
+    }
+    const config = {
+      topic: state.topic || $('topic').value.trim() || state.projectName,
+      audience: state.audience,
+      theme: state.theme,
+      style: state.style,
+      pages: state.pages,
+      showPageNumbers: state.showPageNumbers,
+      outline: state.outline
+    };
+    try {
+      const result = await window.AIPptGenerator.generate(window.PptxGenJS, config);
+      const filename = filenameFor(state.projectName);
+      const url = URL.createObjectURL(result.blob);
+      lastConfig = config;
+      lastResult = {
+        title: config.topic,
+        pages: result.count,
+        url: url,
+        filename: filename,
+        at: Date.now()
+      };
+      history.unshift(lastResult);
+      renderDone();
+      showView('done');
+      toast('生成完成，可以下载');
+    } catch (error) {
+      console.error(error);
+      toast('生成失败：' + (error && error.message ? error.message : '未知错误'));
+    }
+  }
+
+  function regenerate() {
+    if (!lastConfig) {
+      toast('还没有生成记录，先生成一版');
+      showView('welcome');
+      return;
+    }
+    generate();
+  }
+
+  // ---------- AI完成 ----------
+
+  function renderDone() {
+    const last = $('last-result');
+    const list = $('history');
+    last.replaceChildren();
+    list.replaceChildren();
+
+    if (!lastResult) {
+      last.appendChild(el('div', 'empty', '还没有生成结果。完成大纲后点「开始生成」。'));
       return;
     }
 
-    submit.disabled = true;
-    submit.textContent = '生成中…';
-    setStatus('正在浏览器内生成，请稍候…', '');
+    const card = el('div', 'result-card');
+    card.appendChild(el('h3', 'result-title', lastResult.title));
+    const meta = el('div', 'result-meta');
+    meta.appendChild(el('span', 'pill', lastResult.pages + ' 页'));
+    meta.appendChild(el('span', 'pill', themeNames[state.theme] || state.theme));
+    meta.appendChild(el('span', 'pill', formatTime(lastResult.at)));
+    card.appendChild(meta);
 
-    try {
-      const result = await window.AIPptGenerator.generate(window.PptxGenJS, config);
-      const filename = filenameFor(config.topic);
-      const url = URL.createObjectURL(result.blob);
-      renderResult(config, result.count, url, filename);
-      addRecent(config.topic, result.count, url, filename);
-      setStatus('生成完成，点「下载 PPTX」保存', 'ok');
-    } catch (error) {
-      console.error(error);
-      setStatus('生成失败：' + (error && error.message ? error.message : '未知错误'), 'err');
-    } finally {
-      submit.disabled = false;
-      submit.textContent = '生成演示稿';
-    }
-  });
+    const link = document.createElement('a');
+    link.className = 'download';
+    link.href = lastResult.url;
+    link.download = lastResult.filename;
+    link.textContent = '下载 PPTX';
+    card.appendChild(link);
+    last.appendChild(card);
 
-  document.getElementById('fill-demo').addEventListener('click', function () {
-    document.getElementById('topic').value = '新能源车充电网络规划';
-    document.getElementById('audience').value = '公司管理层';
-  });
+    const head = el('div', 'section-head');
+    head.appendChild(el('div', 'meta', '本次会话记录'));
+    list.appendChild(head);
+
+    const box = el('div', 'list');
+    history.forEach(function (item) {
+      const row = el('div', 'list-item');
+      const grow = el('div', 'grow');
+      grow.appendChild(el('div', '', item.title));
+      grow.appendChild(el('div', 'sub', item.pages + ' 页 · ' + formatTime(item.at)));
+      row.appendChild(grow);
+      const link = document.createElement('a');
+      link.href = item.url;
+      link.download = item.filename;
+      link.textContent = '下载';
+      row.appendChild(link);
+      box.appendChild(row);
+    });
+    list.appendChild(box);
+  }
+
+  function formatTime(timestamp) {
+    const date = new Date(timestamp);
+    return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  // ---------- 设置 ----------
+
+  function fillSettings() {
+    $('set-theme').value = state.theme;
+    $('set-style').value = state.style;
+    $('set-pages').value = state.pages;
+    $('set-pagenum').checked = state.showPageNumbers;
+  }
+
+  function saveSettings() {
+    state.theme = $('set-theme').value;
+    state.style = $('set-style').value;
+    const pages = Number($('set-pages').value) || 8;
+    state.pages = Math.max(4, Math.min(pages, 20));
+    state.showPageNumbers = $('set-pagenum').checked;
+    syncThemeChips();
+    persist();
+    toast('设置已保存');
+  }
+
+  function resetSettings() {
+    state.theme = defaults.theme;
+    state.style = defaults.style;
+    state.pages = defaults.pages;
+    state.showPageNumbers = defaults.showPageNumbers;
+    fillSettings();
+    syncThemeChips();
+    persist();
+    toast('已恢复默认设置');
+  }
+
+  // ---------- 绑定 ----------
+
+  function bind() {
+    $('project-name').value = state.projectName;
+    $('topic').value = state.topic;
+    $('audience').value = state.audience;
+
+    $('project-name').addEventListener('input', function (event) {
+      state.projectName = event.target.value.trim() || '未命名演示';
+      persist();
+    });
+
+    document.querySelectorAll('.nav button[data-view]').forEach(function (button) {
+      button.addEventListener('click', function () { showView(button.dataset.view); });
+    });
+
+    $('nav-generate').addEventListener('click', generate);
+    $('nav-regenerate').addEventListener('click', regenerate);
+    $('generate-from-outline').addEventListener('click', generate);
+    $('add-slide').addEventListener('click', addSlide);
+    $('make-outline').addEventListener('click', makeOutline);
+
+    document.querySelectorAll('#theme-chips .chip').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        state.theme = chip.dataset.theme;
+        syncThemeChips();
+        persist();
+      });
+    });
+
+    document.querySelectorAll('.suggestions button').forEach(function (button) {
+      button.addEventListener('click', function () {
+        $('topic').value = button.dataset.topic;
+        $('topic').focus();
+      });
+    });
+
+    $('topic').addEventListener('keydown', function (event) {
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') makeOutline();
+    });
+
+    const dropzone = $('dropzone');
+    const fileInput = $('image-file');
+    dropzone.addEventListener('click', function () { fileInput.click(); });
+    dropzone.addEventListener('dragover', function (event) {
+      event.preventDefault();
+      dropzone.style.borderColor = 'var(--accent)';
+    });
+    dropzone.addEventListener('dragleave', function () {
+      dropzone.style.borderColor = 'var(--line)';
+    });
+    dropzone.addEventListener('drop', function (event) {
+      event.preventDefault();
+      dropzone.style.borderColor = 'var(--line)';
+      readImageFile(event.dataTransfer.files && event.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', function (event) {
+      readImageFile(event.target.files && event.target.files[0]);
+      fileInput.value = '';
+    });
+    $('apply-image').addEventListener('click', applyImage);
+
+    $('save-settings').addEventListener('click', saveSettings);
+    $('reset-settings').addEventListener('click', resetSettings);
+
+    syncThemeChips();
+    fillSettings();
+    renderOutline();
+  }
+
+  bind();
 })();
