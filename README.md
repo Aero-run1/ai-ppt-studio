@@ -5,7 +5,8 @@
 ## 快速开始
 
 ```powershell
-cd e:\ppt\ai-ppt-studio
+# 解压后进入项目目录（路径按你的实际位置调整）
+cd ai-ppt-studio
 
 # 1) 安装依赖（已安装可跳过）
 python -m pip install python-pptx
