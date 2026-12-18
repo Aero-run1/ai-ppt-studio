@@ -2,6 +2,13 @@
 
 一句话主题进，可编辑 `.pptx` 出。当前是一个**最小可运行内核**：链路完整、分层清晰、可扩展，内容质量由接入的 LLM 决定。
 
+## 源码仓库
+
+- 仓库地址：https://github.com/Aero-run1/ai-ppt-studio
+- 克隆：`git clone https://github.com/Aero-run1/ai-ppt-studio.git`
+- GitHub Pages 镜像：https://aero-run1.github.io/ai-ppt-studio/
+- 参与方式：fork 后改代码并提 PR，或直接开 Issue 说明要修改的点。
+
 ## 快速开始
 
 ```powershell
